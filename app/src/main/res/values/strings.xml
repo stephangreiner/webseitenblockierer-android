@@ -51,6 +51,15 @@
     <string name="view_label">Ansicht</string>
     <string name="view_number">Zahl</string>
     <string name="view_pictures">Bilder</string>
+    <string name="view_game">Spiel</string>
+    <string name="game_record">Rekord %1$d</string>
+    <string name="log_off">Bewegungen aufzeichnen: aus</string>
+    <string name="log_on">Bewegungen aufzeichnen: an</string>
+    <string name="log_info">%1$d Aufzeichnungen · %2$.1f MB</string>
+    <string name="log_share">Aufzeichnungen teilen</string>
+    <string name="log_delete">Löschen</string>
+    <string name="log_delete_confirm">Alle Bewegungsaufzeichnungen löschen?</string>
+    <string name="log_none">Noch keine Aufzeichnungen.</string>
     <string name="sound_label">Ton</string>
     <string name="sound_off">Kein Ton</string>
     <string name="sound_music">Songs</string>

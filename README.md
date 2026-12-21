@@ -53,9 +53,12 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
   Benachrichtigung – auch wenn die App geschlossen ist (Wecker über den
   AlarmManager, wird nach Neustart und Update neu gestellt). Android 13+ fragt
   beim ersten Start nach der Erlaubnis für Benachrichtigungen.
-- **Ansicht** (Dropdown): „Zahl" oder „Bilder" – alle 10 Wiederholungen
-  erscheint ein zufälliges eigenes Bild. „Bilder verwalten…" öffnet eine Seite
-  zum Hinzufügen und Löschen.
+- **Ansicht** (Dropdown): „Zahl", „Bilder" – alle 10 Wiederholungen
+  erscheint ein zufälliges eigenes Bild („Bilder verwalten…" zum Hinzufügen und
+  Löschen) – oder **„Spiel"**: Eine Kugel läuft nach rechts und sammelt Sterne.
+  Bei Kniebeugen (und Liegestützen per Antippen) ist jede Wiederholung ein
+  Sprung, eine kräftigere Bewegung springt höher. Bei Rückenhebern steuert die
+  Neigung des Handys direkt die Flughöhe. Rekord pro Übung.
 - **Audio** (Dropdown):
   - *Kein Ton*
   - *Eigenes Klavierstück* – jede Wiederholung spielt die nächste Note einer
@@ -71,6 +74,11 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
   (Live-Kurve des Sensors mit den Zählschwellen und Markierung jeder
   Wiederholung).
 - Statistik pro Tag und Monat.
+- **Bewegungen aufzeichnen** (Schalter auf dem Startbildschirm): speichert pro
+  Trainingsrunde alle Sensordaten (Beschleunigung mit/ohne Schwerkraft,
+  Schwerkraft, Gyroskop, Lage im Raum) etwa 50-mal pro Sekunde als CSV, dazu
+  die gezählten Wiederholungen. „Aufzeichnungen teilen" schickt alle als ZIP
+  über das Teilen-Menü – zum Nachjustieren von Zählung und Spiel.
 
 ## APK herunterladen und installieren
 

@@ -52,10 +52,8 @@
     <string name="view_number">Zahl</string>
     <string name="view_pictures">Bilder</string>
     <string name="sound_label">Ton</string>
-    <string name="sound_on">Standard-Ton</string>
+    <string name="sound_off">Kein Ton</string>
     <string name="sound_music">Songs</string>
-    <string name="sound_fixed">Ton: fest</string>
-    <string name="sound_scale">Ton: Tonleiter</string>
     <string name="sound_piece">Eigenes Klavierstück</string>
     <string name="songs_manage">Songs verwalten…</string>
     <string name="songs_title">Songs</string>

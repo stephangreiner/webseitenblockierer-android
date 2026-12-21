@@ -57,9 +57,7 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
   erscheint ein zufälliges eigenes Bild. „Bilder verwalten…" öffnet eine Seite
   zum Hinzufügen und Löschen.
 - **Audio** (Dropdown):
-  - *Ton: fest* – jede 10. Wiederholung ein anderer, fester Ton.
-  - *Ton: Tonleiter* – jede 10. Wiederholung einen Schritt höher in C-Dur,
-    über vier Oktaven, danach wieder von vorn.
+  - *Kein Ton*
   - *Eigenes Klavierstück* – jede Wiederholung spielt die nächste Note einer
     selbst erstellten Melodie. Eigene Melodien entstehen unter „Melodien
     bearbeiten…" per Mini-Klaviatur oder als Text (z. B. `E4 F#4/8 G4/2`).

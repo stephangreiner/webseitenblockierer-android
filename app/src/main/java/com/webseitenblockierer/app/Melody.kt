@@ -62,13 +62,6 @@ object Melody {
 
     fun midi(name: String, octave: Int): Int =
         12 * (octave + 1) + (SEMITONES[name.uppercase(Locale.ROOT)[0]] ?: 0)
-
-    /** C major scale from C4 upward through four octaves up to C8, then it starts over. */
-    val SCALE: List<Int> = buildList {
-        val steps = listOf(0, 2, 4, 5, 7, 9, 11)
-        for (octave in 4..7) steps.forEach { add(12 * (octave + 1) + it) }
-        add(12 * 9) // C8
-    }
 }
 
 /** The user's own melodies, stored by name. */

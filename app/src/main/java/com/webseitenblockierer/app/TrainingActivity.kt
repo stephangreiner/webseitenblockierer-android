@@ -47,23 +47,16 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         private const val KEY_PICTURES = "bilderansicht"
         private const val KEY_SOUND = "tonmodus"
         private const val KEY_PIECE = "stueck"
-        private const val KEY_PUSHUP_NOTE = "liegestuetzton"
         private const val KEY_RH_SMALL = "rueckenheber_klein"
         private const val KEY_RH_CURVE = "rueckenheber_kurve"
 
-        private const val SOUND_FIXED = "fest"
-        private const val SOUND_SCALE = "tonleiter"
+        private const val SOUND_OFF = "aus"
         private const val SOUND_PIECE = "stueck"
         private const val SOUND_MUSIC = "lieder"
         private val SOUND_MODES =
-            listOf(SOUND_FIXED, SOUND_SCALE, SOUND_PIECE, SOUND_MUSIC)
+            listOf(SOUND_OFF, SOUND_PIECE, SOUND_MUSIC)
         /** Piece key while there is no own melody yet. */
         private const val NO_PIECE = "none"
-
-        /** Push-up note choices: base note and the "every 10th" note above it. */
-        private val PUSHUP_NOTES = listOf(
-            "C" to "D", "D" to "E", "E" to "F", "F" to "G", "G" to "A", "A" to "B", "B" to "C"
-        )
 
         // Back extensions: thresholds around a slowly tracked resting position.
         private const val RH_DELTA_NORMAL = 2.0f
@@ -88,9 +81,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     // Settings
     private var exercise = Exercise.KNIEBEUGEN
     private var pictureView = false
-    private var sound = SOUND_FIXED
+    private var sound = SOUND_OFF
     private var piece = NO_PIECE
-    private var pushupNote = 0
     private var rhSmall = false
     private var rhCurve = false
 
@@ -120,7 +112,6 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var countText: TextView
     private lateinit var timerText: TextView
     private lateinit var activeCredit: TextView
-    private lateinit var noteSpinner: Spinner
     private lateinit var rhControls: LinearLayout
     private lateinit var rhSmallButton: Button
     private lateinit var rhCurveButton: Button
@@ -147,9 +138,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
 
         exercise = Exercise.fromKey(prefs.getString(KEY_EXERCISE, null))
         pictureView = prefs.getBoolean(KEY_PICTURES, false)
-        sound = prefs.getString(KEY_SOUND, null)?.takeIf { it in SOUND_MODES } ?: SOUND_FIXED
+        sound = prefs.getString(KEY_SOUND, null)?.takeIf { it in SOUND_MODES } ?: SOUND_OFF
         piece = prefs.getString(KEY_PIECE, NO_PIECE) ?: NO_PIECE
-        pushupNote = prefs.getInt(KEY_PUSHUP_NOTE, 0).coerceIn(0, PUSHUP_NOTES.size - 1)
         rhSmall = prefs.getBoolean(KEY_RH_SMALL, false)
         rhCurve = prefs.getBoolean(KEY_RH_CURVE, false)
 
@@ -295,11 +285,10 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             prefs.edit().putBoolean(KEY_PICTURES, pictureView).apply()
         })
 
-        // Audio dropdown: tones / own piano piece / songs / manage songs.
+        // Audio dropdown: off / own piano piece / songs / manage songs.
         column.addView(dropdownRow(
             getString(R.string.sound_label),
-            listOf(getString(R.string.sound_fixed),
-                getString(R.string.sound_scale), getString(R.string.sound_piece),
+            listOf(getString(R.string.sound_off), getString(R.string.sound_piece),
                 getString(R.string.sound_music), getString(R.string.songs_manage)),
             SOUND_MODES.indexOf(sound),
             manageIndex = SOUND_MODES.size,
@@ -517,27 +506,6 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         }
         bottom.addView(activeCredit)
 
-        noteSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@TrainingActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                PUSHUP_NOTES.map { it.first }
-            )
-            setSelection(pushupNote)
-            background = Ui.rounded(Color.argb(170, 255, 255, 255), dp(8).toFloat())
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                    pushupNote = pos
-                    prefs.edit().putInt(KEY_PUSHUP_NOTE, pos).apply()
-                }
-
-                override fun onNothingSelected(p: AdapterView<*>?) {}
-            }
-        }
-        bottom.addView(noteSpinner, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(8) })
-
         frame.addView(bottom, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM
@@ -580,8 +548,6 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         activeRoot.visibility = View.VISIBLE
         activeRoot.setBackgroundColor(exercise.color)
         backgroundImage.setImageDrawable(null)
-        noteSpinner.visibility =
-            if (!exercise.usesSensor && sound == SOUND_FIXED) View.VISIBLE else View.GONE
         renderRhControls()
         renderCount()
         refreshCredit()
@@ -683,26 +649,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun playRepSound() {
-        val tenth = count % 10 == 0
         when (sound) {
             SOUND_MUSIC -> music.onRep()
-            SOUND_FIXED -> {
-                if (exercise.usesSensor) {
-                    synth.play(if (tenth) "C" else "E", 4, 0.5f)
-                } else {
-                    val (base, high) = PUSHUP_NOTES[pushupNote]
-                    synth.play(if (tenth) high else base, 4, 1f)
-                }
-            }
-            SOUND_SCALE -> {
-                // Every 10th rep climbs one step up the C major scale.
-                if (tenth) {
-                    val step = (count / 10 - 1) % Melody.SCALE.size
-                    synth.playMidi(Melody.SCALE[step], 0.7f)
-                } else {
-                    synth.play("E", 4, 0.35f)
-                }
-            }
             SOUND_PIECE -> {
                 // Every rep plays the next note of the piece, so the tempo of the
                 // reps is the tempo of the music.

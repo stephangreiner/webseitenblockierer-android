@@ -23,6 +23,9 @@ class ExerciseStats(context: Context) {
 
     fun today(exercise: Exercise): Int = prefs.getInt(key(Calendar.getInstance(), exercise), 0)
 
+    /** Reps of all exercises together today. */
+    fun todayTotal(): Int = Exercise.values().sumOf { today(it) }
+
     private fun key(cal: Calendar, exercise: Exercise): String =
         String.format(
             Locale.US, "%04d-%02d-%02d|%s",

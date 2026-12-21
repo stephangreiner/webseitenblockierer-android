@@ -33,6 +33,10 @@ dem Gerät, nicht nur in Chrome.
 Unterstützte Browser u. a.: Chrome, Brave, Edge, Samsung Internet, Opera,
 Firefox, Kiwi, DuckDuckGo, Vivaldi, Yandex.
 
+**Apps:** Steht `youtube.com` bzw. `instagram.com` auf der Sperrliste, wird
+auch die **YouTube- bzw. Instagram-App** gesperrt – mit demselben Guthaben und
+derselben Freigabe. Ein Video hinter der Sperre wird pausiert.
+
 ## Training (nur10) und Guthaben
 
 Die Übungs-App **nur10** ist als Kotlin-Version integriert und ist der
@@ -43,7 +47,12 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
   nur10). **Kniebeugen, Klimmzüge, Rückenheber** werden über den
   Beschleunigungssensor gezählt, **Liegestütze** durch Antippen.
 - **Jede Wiederholung bringt 1 Sekunde Guthaben** für gesperrte Seiten. Das
-  Guthaben **verfällt täglich um Mitternacht**.
+  Guthaben **verfällt nicht**.
+- **Seite aus der Sperrliste löschen kostet 100 Sekunden** Guthaben.
+- **Erinnerung um 9 Uhr**: Wurde bis dahin noch keine Übung gemacht, kommt eine
+  Benachrichtigung – auch wenn die App geschlossen ist (Wecker über den
+  AlarmManager, wird nach Neustart und Update neu gestellt). Android 13+ fragt
+  beim ersten Start nach der Erlaubnis für Benachrichtigungen.
 - **Ansicht** (Dropdown): „Zahl" oder „Bilder" – alle 10 Wiederholungen
   erscheint ein zufälliges eigenes Bild. „Bilder verwalten…" öffnet eine Seite
   zum Hinzufügen und Löschen.

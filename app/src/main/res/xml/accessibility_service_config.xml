@@ -6,4 +6,4 @@
     android:canRetrieveWindowContent="true"
     android:description="@string/accessibility_service_description"
     android:notificationTimeout="200"
-    android:packageNames="com.android.chrome,com.chrome.beta,com.chrome.dev,com.chrome.canary,com.brave.browser,com.microsoft.emmx,com.sec.android.app.sbrowser,com.opera.browser,com.opera.mini.native,org.mozilla.firefox,com.kiwibrowser.browser,com.duckduckgo.mobile.android,com.vivaldi.browser,com.yandex.browser" />
+    android:packageNames="com.android.chrome,com.chrome.beta,com.chrome.dev,com.chrome.canary,com.brave.browser,com.microsoft.emmx,com.sec.android.app.sbrowser,com.opera.browser,com.opera.mini.native,org.mozilla.firefox,com.kiwibrowser.browser,com.duckduckgo.mobile.android,com.vivaldi.browser,com.yandex.browser,com.google.android.youtube,com.instagram.android" />

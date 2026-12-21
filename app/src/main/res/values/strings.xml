@@ -30,13 +30,21 @@
     <!-- Neutral page opened in the same browser to leave a blocked page without
          going to the home screen. Change this to any harmless start page. -->
     <string name="neutral_page_url">https://www.google.com/</string>
+    <string name="remove_confirm">Seite aus der Sperrliste löschen? Das kostet %1$d s Guthaben (verfügbar: %2$d s).</string>
+    <string name="remove_not_enough">Löschen kostet %1$d s Guthaben, du hast %2$d s. Mach erst ein paar Übungen.</string>
+    <string name="remove_pay">Löschen (–%1$d s)</string>
+    <string name="overlay_leave_app_button">App verlassen</string>
+    <string name="add_site_apps_hint">youtube.com und instagram.com sperren auch die YouTube- und Instagram-App.</string>
+    <string name="reminder_channel">Trainings-Erinnerung</string>
+    <string name="reminder_title">Heute noch kein Training</string>
+    <string name="reminder_text">Ein paar Wiederholungen bringen dir Guthaben.</string>
     <string name="already_blocked">Diese Seite ist bereits in der Sperrliste.</string>
     <string name="countdown_remaining">Noch %1$02d:%2$02d Minuten</string>
 
     <!-- Guthaben / Training (nur10) -->
     <string name="credit_title">Guthaben</string>
-    <string name="credit_balance">Guthaben heute: %1$d s</string>
-    <string name="credit_hint">Jede Übung bringt 1 Sekunde für eine gesperrte Seite. Das Guthaben verfällt um Mitternacht.</string>
+    <string name="credit_balance">Guthaben: %1$d s</string>
+    <string name="credit_hint">Jede Übung bringt 1 Sekunde für eine gesperrte Seite. Das Guthaben verfällt nicht.</string>
     <string name="training_button">Training starten</string>
     <string name="training_title">Training</string>
     <string name="start_button">Start · %1$s</string>

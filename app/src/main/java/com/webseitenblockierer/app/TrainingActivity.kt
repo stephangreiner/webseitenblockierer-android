@@ -1,13 +1,16 @@
 package com.webseitenblockierer.app
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -159,11 +162,24 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         setContentView(root)
         showSetup()
 
+        ReminderScheduler.schedule(this)
+        askForNotifications()
+
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (active) stopSession() else finish()
             }
         })
+    }
+
+    /** Android 13+: the 9:00 reminder needs the notification permission. */
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
     }
 
     override fun onResume() {
@@ -652,6 +668,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         count += 1
         stats.increment(exercise)
         credit.add(1)
+        ReminderScheduler.cancelNotification(this)
         if (exercise == Exercise.RUECKENHEBER) graph.markRep()
 
         playRepSound()

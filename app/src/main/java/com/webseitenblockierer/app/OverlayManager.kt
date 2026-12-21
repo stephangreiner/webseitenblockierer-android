@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.graphics.Color
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -54,7 +57,11 @@ class OverlayManager(private val context: Context) {
     // Block overlay
     // =====================================================================
 
-    fun show(host: String, browserPackage: String? = null) {
+    /**
+     * Show the block for [host]. [browserPackage] is the browser or app it is shown
+     * over; [isApp] means a blocked app (YouTube, Instagram) instead of a website.
+     */
+    fun show(host: String, browserPackage: String? = null, isApp: Boolean = false) {
         // Showing the block overlay always supersedes the countdown for that host.
         hideCountdown()
 
@@ -68,7 +75,7 @@ class OverlayManager(private val context: Context) {
         // the user behind it (e.g. if the accessibility service later misses the
         // event that would remove it). Only take focus when seconds can be entered.
         val balance = credit.balance()
-        val root = buildOverlay(host, balance, browserPackage)
+        val root = buildOverlay(host, balance, browserPackage, isApp)
 
         val type =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
@@ -95,6 +102,7 @@ class OverlayManager(private val context: Context) {
             windowManager.addView(root, params)
             overlayView = root
             shownForHost = host
+            silenceMedia()
         } catch (e: Exception) {
             // If we lack the overlay permission this throws; fail silently.
         }
@@ -109,9 +117,63 @@ class OverlayManager(private val context: Context) {
         }
         overlayView = null
         shownForHost = null
+        releaseMedia()
     }
 
-    private fun buildOverlay(host: String, balance: Int, browserPackage: String?): View {
+    // --- Pause videos behind the block -----------------------------------
+
+    private val audioManager =
+        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { }
+    private var focusRequest: AudioFocusRequest? = null
+
+    /**
+     * Take the audio focus while the block is up, so a video playing behind it
+     * (YouTube app or website) pauses instead of carrying on audibly.
+     */
+    private fun silenceMedia() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                            .build()
+                    )
+                    .setOnAudioFocusChangeListener(focusListener)
+                    .build()
+                audioManager.requestAudioFocus(request)
+                focusRequest = request
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.requestAudioFocus(
+                    focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN
+                )
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseMedia() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+                focusRequest = null
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.abandonAudioFocus(focusListener)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun buildOverlay(
+        host: String,
+        balance: Int,
+        browserPackage: String?,
+        isApp: Boolean
+    ): View {
         // Custom root so we can intercept the Back key on the whole overlay window.
         // A plain OnKeyListener only fires for the focused child (the EditText), so
         // it would miss Back; dispatchKeyEvent on the window root sees every key.
@@ -164,7 +226,7 @@ class OverlayManager(private val context: Context) {
             root.addView(buildTrainingButton())
             // Always give the user a way out — otherwise a full-screen overlay
             // without input is an inescapable trap.
-            root.addView(buildCloseButton(browserPackage))
+            root.addView(buildCloseButton(browserPackage, isApp))
             return root
         }
 
@@ -224,7 +286,7 @@ class OverlayManager(private val context: Context) {
         root.addView(row)
         root.addView(buildTrainingButton())
         // A guaranteed escape hatch: leave the blocked page without allowing it.
-        root.addView(buildCloseButton(browserPackage))
+        root.addView(buildCloseButton(browserPackage, isApp))
         return root
     }
 
@@ -261,8 +323,10 @@ class OverlayManager(private val context: Context) {
      * accessibility service is no longer processing events — the user can never be
      * stuck behind the overlay. The site stays blocked: returning to it re-shows it.
      */
-    private fun buildCloseButton(browserPackage: String?): View = Button(context).apply {
-        text = context.getString(R.string.overlay_close_button)
+    private fun buildCloseButton(browserPackage: String?, isApp: Boolean): View = Button(context).apply {
+        text = context.getString(
+            if (isApp) R.string.overlay_leave_app_button else R.string.overlay_close_button
+        )
         setTextColor(Color.WHITE)
         setBackgroundColor(Color.parseColor("#333333"))
         val lp = LinearLayout.LayoutParams(
@@ -273,7 +337,8 @@ class OverlayManager(private val context: Context) {
         layoutParams = lp
         setOnClickListener {
             remove()
-            openNeutralPage(browserPackage)
+            // A blocked app has no neutral page: leave it for the home screen.
+            if (isApp) goHome() else openNeutralPage(browserPackage)
         }
     }
 

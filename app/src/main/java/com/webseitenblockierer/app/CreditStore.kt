@@ -7,7 +7,7 @@ import java.util.Locale
 
 /**
  * The "Punktekonto": every exercise rep earns one second of time on a blocked
- * site. The balance only lives for the current day — at midnight it expires.
+ * site. The balance never expires.
  */
 class CreditStore(context: Context) {
 
@@ -17,12 +17,19 @@ class CreditStore(context: Context) {
     companion object {
         private const val PREFS = "guthaben"
         private const val KEY_BALANCE = "balanceSeconds"
+        /** Only used by older versions, where the balance expired at midnight. */
         private const val KEY_DAY = "day"
+
+        /** What it costs to take a site off the block list. */
+        const val REMOVE_SITE_COST = 100
     }
 
-    /** Seconds available today (0 if the stored balance is from an earlier day). */
-    fun balance(): Int =
-        if (prefs.getString(KEY_DAY, null) == today()) prefs.getInt(KEY_BALANCE, 0) else 0
+    init {
+        migrateFromDailyBalance()
+    }
+
+    /** Seconds available. */
+    fun balance(): Int = prefs.getInt(KEY_BALANCE, 0)
 
     fun add(seconds: Int) {
         if (seconds <= 0) return
@@ -38,12 +45,19 @@ class CreditStore(context: Context) {
     }
 
     private fun save(balance: Int) {
-        prefs.edit()
-            .putString(KEY_DAY, today())
-            .putInt(KEY_BALANCE, balance)
-            .apply()
+        prefs.edit().putInt(KEY_BALANCE, balance).apply()
     }
 
-    private fun today(): String =
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    /**
+     * Older versions stored the day with the balance and treated a balance from
+     * an earlier day as expired. Honour that expiry once (so an old balance does
+     * not reappear), then drop the day for good.
+     */
+    private fun migrateFromDailyBalance() {
+        val day = prefs.getString(KEY_DAY, null) ?: return
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val edit = prefs.edit().remove(KEY_DAY)
+        if (day != today) edit.putInt(KEY_BALANCE, 0)
+        edit.apply()
+    }
 }

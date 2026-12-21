@@ -51,13 +51,14 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         private const val KEY_RH_SMALL = "rueckenheber_klein"
         private const val KEY_RH_CURVE = "rueckenheber_kurve"
 
-        private const val SOUND_OFF = "aus"
         private const val SOUND_FIXED = "fest"
         private const val SOUND_SCALE = "tonleiter"
         private const val SOUND_PIECE = "stueck"
         private const val SOUND_MUSIC = "lieder"
         private val SOUND_MODES =
-            listOf(SOUND_OFF, SOUND_FIXED, SOUND_SCALE, SOUND_PIECE, SOUND_MUSIC)
+            listOf(SOUND_FIXED, SOUND_SCALE, SOUND_PIECE, SOUND_MUSIC)
+        /** Piece key while there is no own melody yet. */
+        private const val NO_PIECE = "none"
 
         /** Push-up note choices: base note and the "every 10th" note above it. */
         private val PUSHUP_NOTES = listOf(
@@ -88,7 +89,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private var exercise = Exercise.KNIEBEUGEN
     private var pictureView = false
     private var sound = SOUND_FIXED
-    private var piece = "b:0"
+    private var piece = NO_PIECE
     private var pushupNote = 0
     private var rhSmall = false
     private var rhCurve = false
@@ -147,7 +148,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         exercise = Exercise.fromKey(prefs.getString(KEY_EXERCISE, null))
         pictureView = prefs.getBoolean(KEY_PICTURES, false)
         sound = prefs.getString(KEY_SOUND, null)?.takeIf { it in SOUND_MODES } ?: SOUND_FIXED
-        piece = prefs.getString(KEY_PIECE, "b:0") ?: "b:0"
+        piece = prefs.getString(KEY_PIECE, NO_PIECE) ?: NO_PIECE
         pushupNote = prefs.getInt(KEY_PUSHUP_NOTE, 0).coerceIn(0, PUSHUP_NOTES.size - 1)
         rhSmall = prefs.getBoolean(KEY_RH_SMALL, false)
         rhCurve = prefs.getBoolean(KEY_RH_CURVE, false)
@@ -294,10 +295,10 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             prefs.edit().putBoolean(KEY_PICTURES, pictureView).apply()
         })
 
-        // Audio dropdown: off / tones / piano piece / own songs / manage songs.
+        // Audio dropdown: tones / own piano piece / songs / manage songs.
         column.addView(dropdownRow(
             getString(R.string.sound_label),
-            listOf(getString(R.string.sound_off), getString(R.string.sound_fixed),
+            listOf(getString(R.string.sound_fixed),
                 getString(R.string.sound_scale), getString(R.string.sound_piece),
                 getString(R.string.sound_music), getString(R.string.songs_manage)),
             SOUND_MODES.indexOf(sound),
@@ -309,7 +310,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             renderPieces()
         })
 
-        // Piano piece dropdown, only for "Klavierstück".
+        // Own piano piece dropdown, only for "Eigenes Klavierstück".
         pieceSpinner = Spinner(this)
         column.addView(labeledRow(getString(R.string.piece_label), pieceSpinner))
 
@@ -378,16 +379,22 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         addView(spinner, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 
-    /** Fill the piece dropdown: built-in pieces, own melodies, "Melodien bearbeiten…". */
+    /** Fill the piece dropdown: own melodies, then "Melodien bearbeiten…". */
     private fun renderPieces() {
         val row = pieceSpinner.parent as View
         row.visibility = if (sound == SOUND_PIECE) View.VISIBLE else View.GONE
 
         val userNames = melodies.names()
-        pieceKeys = Melody.BUILT_IN.indices.map { "b:$it" } + userNames.map { "u:$it" }
-        val labels = Melody.BUILT_IN.map { it.first } + userNames.map { "♪ $it" } +
-            getString(R.string.melody_edit)
-        if (piece !in pieceKeys) piece = "b:0"
+        val pieceLabels: List<String>
+        if (userNames.isEmpty()) {
+            pieceKeys = listOf(NO_PIECE)
+            pieceLabels = listOf(getString(R.string.piece_none))
+        } else {
+            pieceKeys = userNames.map { "u:$it" }
+            pieceLabels = userNames
+        }
+        val labels = pieceLabels + getString(R.string.melody_edit)
+        if (piece !in pieceKeys) piece = pieceKeys.first()
 
         pieceSpinner.onItemSelectedListener = null
         pieceSpinner.adapter =
@@ -413,11 +420,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun loadPieceNotes(): List<Note> {
-        val text = when {
-            piece.startsWith("b:") ->
-                Melody.BUILT_IN.getOrNull(piece.removePrefix("b:").toIntOrNull() ?: 0)?.second
-            else -> melodies.get(piece.removePrefix("u:"))
-        } ?: return emptyList()
+        if (!piece.startsWith("u:")) return emptyList()
+        val text = melodies.get(piece.removePrefix("u:")) ?: return emptyList()
         return Melody.parse(text).notes
     }
 

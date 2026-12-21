@@ -49,7 +49,7 @@ class SongStore(private val context: Context) {
             }
         } catch (_: Exception) {
         }
-        return "Lied"
+        return "Song"
     }
 
     companion object {

@@ -60,12 +60,12 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
   - *Ton: fest* – jede 10. Wiederholung ein anderer, fester Ton.
   - *Ton: Tonleiter* – jede 10. Wiederholung einen Schritt höher in C-Dur,
     über vier Oktaven, danach wieder von vorn.
-  - *Klavierstück* – jede Wiederholung spielt die nächste Note (Ode an die
-    Freude, Für Elise, Eine kleine Nachtmusik oder eigene Melodien). Eigene
-    Melodien entstehen unter „Melodien bearbeiten…" per Mini-Klaviatur oder als
-    Text (z. B. `E4 F#4/8 G4/2`).
-  - *Eigene Lieder* – laufen, solange Wiederholungen kommen, pausieren nach
-    5 Sekunden, am Liedende kommt zufällig das nächste. „Lieder verwalten…"
+  - *Eigenes Klavierstück* – jede Wiederholung spielt die nächste Note einer
+    selbst erstellten Melodie. Eigene Melodien entstehen unter „Melodien
+    bearbeiten…" per Mini-Klaviatur oder als Text (z. B. `E4 F#4/8 G4/2`).
+  - *Songs* – fest gespeicherte Musikdateien. Sie laufen, solange
+    Wiederholungen kommen, pausieren nach 5 Sekunden, am Songende kommt
+    zufällig der nächste. „Songs verwalten…"
     zum Hochladen, Auswählen und Löschen.
 - **Rückenheber**: Die Übung läuft im Querformat. Zum Testen gibt es zwei
   Schalter: *Empfindlichkeit Normal/Klein* (zählt um die automatisch

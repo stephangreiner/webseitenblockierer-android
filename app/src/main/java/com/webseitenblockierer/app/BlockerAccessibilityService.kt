@@ -32,6 +32,16 @@ class BlockerAccessibilityService : AccessibilityService() {
         "com.yandex.browser"
     )
 
+    /**
+     * Apps that are blocked like a website: the app counts as its host, so
+     * blocking youtube.com also blocks the YouTube app, with the same credit and
+     * free window. Must also be listed in accessibility_service_config.xml.
+     */
+    private val appHosts = mapOf(
+        "com.google.android.youtube" to "youtube.com",
+        "com.instagram.android" to "instagram.com"
+    )
+
     /** Known address-bar view ids per browser package. */
     private val urlBarIds = listOf(
         "com.android.chrome:id/url_bar",
@@ -54,6 +64,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         store = BlockStore(this)
         overlay = OverlayManager(this)
+        ReminderScheduler.schedule(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -62,6 +73,11 @@ class BlockerAccessibilityService : AccessibilityService() {
         // Ignore events from our own overlay/app — otherwise showing the overlay
         // would trigger events that we react to, causing a show/remove flicker.
         if (pkg == packageName) return
+
+        appHosts[pkg]?.let { host ->
+            handleHost(host, pkg, isApp = true)
+            return
+        }
 
         // Left every supported browser (home screen, another app, launcher):
         // the browser is no longer in front, so take everything down.
@@ -87,6 +103,11 @@ class BlockerAccessibilityService : AccessibilityService() {
         // and re-adding it on the next event is exactly what caused the flicker.
         if (host == null) return
 
+        handleHost(host, pkg, isApp = false)
+    }
+
+    /** Show the block, the countdown or nothing for [host], shown in [pkg]. */
+    private fun handleHost(host: String, pkg: String, isApp: Boolean) {
         val blocked = store.isHostBlocked(host)
         val allowed = store.isCurrentlyAllowed(host)
 
@@ -104,7 +125,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 // emergency, the Back key — the block re-appears on the next real
                 // event, which is exactly what closes the old "reopen the browser and
                 // the blocked page is visible" hole.
-                overlay.show(host, pkg)
+                overlay.show(host, pkg, isApp)
             }
             else -> {
                 // A positively-read, non-blocked page → clear everything.

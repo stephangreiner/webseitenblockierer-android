@@ -1,13 +1,16 @@
 package com.webseitenblockierer.app
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -44,22 +47,16 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         private const val KEY_PICTURES = "bilderansicht"
         private const val KEY_SOUND = "tonmodus"
         private const val KEY_PIECE = "stueck"
-        private const val KEY_PUSHUP_NOTE = "liegestuetzton"
         private const val KEY_RH_SMALL = "rueckenheber_klein"
         private const val KEY_RH_CURVE = "rueckenheber_kurve"
 
         private const val SOUND_OFF = "aus"
-        private const val SOUND_FIXED = "fest"
-        private const val SOUND_SCALE = "tonleiter"
         private const val SOUND_PIECE = "stueck"
         private const val SOUND_MUSIC = "lieder"
         private val SOUND_MODES =
-            listOf(SOUND_OFF, SOUND_FIXED, SOUND_SCALE, SOUND_PIECE, SOUND_MUSIC)
-
-        /** Push-up note choices: base note and the "every 10th" note above it. */
-        private val PUSHUP_NOTES = listOf(
-            "C" to "D", "D" to "E", "E" to "F", "F" to "G", "G" to "A", "A" to "B", "B" to "C"
-        )
+            listOf(SOUND_OFF, SOUND_PIECE, SOUND_MUSIC)
+        /** Piece key while there is no own melody yet. */
+        private const val NO_PIECE = "none"
 
         // Back extensions: thresholds around a slowly tracked resting position.
         private const val RH_DELTA_NORMAL = 2.0f
@@ -84,9 +81,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     // Settings
     private var exercise = Exercise.KNIEBEUGEN
     private var pictureView = false
-    private var sound = SOUND_FIXED
-    private var piece = "b:0"
-    private var pushupNote = 0
+    private var sound = SOUND_OFF
+    private var piece = NO_PIECE
     private var rhSmall = false
     private var rhCurve = false
 
@@ -116,7 +112,6 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var countText: TextView
     private lateinit var timerText: TextView
     private lateinit var activeCredit: TextView
-    private lateinit var noteSpinner: Spinner
     private lateinit var rhControls: LinearLayout
     private lateinit var rhSmallButton: Button
     private lateinit var rhCurveButton: Button
@@ -143,9 +138,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
 
         exercise = Exercise.fromKey(prefs.getString(KEY_EXERCISE, null))
         pictureView = prefs.getBoolean(KEY_PICTURES, false)
-        sound = prefs.getString(KEY_SOUND, null)?.takeIf { it in SOUND_MODES } ?: SOUND_FIXED
-        piece = prefs.getString(KEY_PIECE, "b:0") ?: "b:0"
-        pushupNote = prefs.getInt(KEY_PUSHUP_NOTE, 0).coerceIn(0, PUSHUP_NOTES.size - 1)
+        sound = prefs.getString(KEY_SOUND, null)?.takeIf { it in SOUND_MODES } ?: SOUND_OFF
+        piece = prefs.getString(KEY_PIECE, NO_PIECE) ?: NO_PIECE
         rhSmall = prefs.getBoolean(KEY_RH_SMALL, false)
         rhCurve = prefs.getBoolean(KEY_RH_CURVE, false)
 
@@ -159,11 +153,24 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         setContentView(root)
         showSetup()
 
+        ReminderScheduler.schedule(this)
+        askForNotifications()
+
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (active) stopSession() else finish()
             }
         })
+    }
+
+    /** Android 13+: the 9:00 reminder needs the notification permission. */
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
     }
 
     override fun onResume() {
@@ -278,11 +285,10 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             prefs.edit().putBoolean(KEY_PICTURES, pictureView).apply()
         })
 
-        // Audio dropdown: off / tones / piano piece / own songs / manage songs.
+        // Audio dropdown: off / own piano piece / songs / manage songs.
         column.addView(dropdownRow(
             getString(R.string.sound_label),
-            listOf(getString(R.string.sound_off), getString(R.string.sound_fixed),
-                getString(R.string.sound_scale), getString(R.string.sound_piece),
+            listOf(getString(R.string.sound_off), getString(R.string.sound_piece),
                 getString(R.string.sound_music), getString(R.string.songs_manage)),
             SOUND_MODES.indexOf(sound),
             manageIndex = SOUND_MODES.size,
@@ -293,7 +299,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             renderPieces()
         })
 
-        // Piano piece dropdown, only for "Klavierstück".
+        // Own piano piece dropdown, only for "Eigenes Klavierstück".
         pieceSpinner = Spinner(this)
         column.addView(labeledRow(getString(R.string.piece_label), pieceSpinner))
 
@@ -362,16 +368,22 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         addView(spinner, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 
-    /** Fill the piece dropdown: built-in pieces, own melodies, "Melodien bearbeiten…". */
+    /** Fill the piece dropdown: own melodies, then "Melodien bearbeiten…". */
     private fun renderPieces() {
         val row = pieceSpinner.parent as View
         row.visibility = if (sound == SOUND_PIECE) View.VISIBLE else View.GONE
 
         val userNames = melodies.names()
-        pieceKeys = Melody.BUILT_IN.indices.map { "b:$it" } + userNames.map { "u:$it" }
-        val labels = Melody.BUILT_IN.map { it.first } + userNames.map { "♪ $it" } +
-            getString(R.string.melody_edit)
-        if (piece !in pieceKeys) piece = "b:0"
+        val pieceLabels: List<String>
+        if (userNames.isEmpty()) {
+            pieceKeys = listOf(NO_PIECE)
+            pieceLabels = listOf(getString(R.string.piece_none))
+        } else {
+            pieceKeys = userNames.map { "u:$it" }
+            pieceLabels = userNames
+        }
+        val labels = pieceLabels + getString(R.string.melody_edit)
+        if (piece !in pieceKeys) piece = pieceKeys.first()
 
         pieceSpinner.onItemSelectedListener = null
         pieceSpinner.adapter =
@@ -397,11 +409,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun loadPieceNotes(): List<Note> {
-        val text = when {
-            piece.startsWith("b:") ->
-                Melody.BUILT_IN.getOrNull(piece.removePrefix("b:").toIntOrNull() ?: 0)?.second
-            else -> melodies.get(piece.removePrefix("u:"))
-        } ?: return emptyList()
+        if (!piece.startsWith("u:")) return emptyList()
+        val text = melodies.get(piece.removePrefix("u:")) ?: return emptyList()
         return Melody.parse(text).notes
     }
 
@@ -497,27 +506,6 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         }
         bottom.addView(activeCredit)
 
-        noteSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@TrainingActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                PUSHUP_NOTES.map { it.first }
-            )
-            setSelection(pushupNote)
-            background = Ui.rounded(Color.argb(170, 255, 255, 255), dp(8).toFloat())
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                    pushupNote = pos
-                    prefs.edit().putInt(KEY_PUSHUP_NOTE, pos).apply()
-                }
-
-                override fun onNothingSelected(p: AdapterView<*>?) {}
-            }
-        }
-        bottom.addView(noteSpinner, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(8) })
-
         frame.addView(bottom, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM
@@ -560,8 +548,6 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         activeRoot.visibility = View.VISIBLE
         activeRoot.setBackgroundColor(exercise.color)
         backgroundImage.setImageDrawable(null)
-        noteSpinner.visibility =
-            if (!exercise.usesSensor && sound == SOUND_FIXED) View.VISIBLE else View.GONE
         renderRhControls()
         renderCount()
         refreshCredit()
@@ -652,6 +638,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         count += 1
         stats.increment(exercise)
         credit.add(1)
+        ReminderScheduler.cancelNotification(this)
         if (exercise == Exercise.RUECKENHEBER) graph.markRep()
 
         playRepSound()
@@ -662,26 +649,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun playRepSound() {
-        val tenth = count % 10 == 0
         when (sound) {
             SOUND_MUSIC -> music.onRep()
-            SOUND_FIXED -> {
-                if (exercise.usesSensor) {
-                    synth.play(if (tenth) "C" else "E", 4, 0.5f)
-                } else {
-                    val (base, high) = PUSHUP_NOTES[pushupNote]
-                    synth.play(if (tenth) high else base, 4, 1f)
-                }
-            }
-            SOUND_SCALE -> {
-                // Every 10th rep climbs one step up the C major scale.
-                if (tenth) {
-                    val step = (count / 10 - 1) % Melody.SCALE.size
-                    synth.playMidi(Melody.SCALE[step], 0.7f)
-                } else {
-                    synth.play("E", 4, 0.35f)
-                }
-            }
             SOUND_PIECE -> {
                 // Every rep plays the next note of the piece, so the tempo of the
                 // reps is the tempo of the music.

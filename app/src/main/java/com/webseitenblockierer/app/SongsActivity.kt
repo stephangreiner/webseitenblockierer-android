@@ -12,7 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 
-/** "Lieder verwalten": upload, choose and delete the songs played while training. */
+/** "Songs verwalten": upload, choose and delete the songs played while training. */
 class SongsActivity : AppCompatActivity() {
 
     private lateinit var songs: SongStore

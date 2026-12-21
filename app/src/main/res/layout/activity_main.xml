@@ -46,6 +46,14 @@
             android:layout_height="wrap_content"
             android:orientation="vertical" />
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:textSize="13sp"
+            android:alpha="0.6"
+            android:text="@string/add_site_apps_hint" />
+
         <!-- Permissions (secondary, kept compact and unobtrusive) -->
         <View
             android:layout_width="match_parent"

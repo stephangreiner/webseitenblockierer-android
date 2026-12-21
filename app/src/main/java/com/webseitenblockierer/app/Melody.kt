@@ -62,34 +62,6 @@ object Melody {
 
     fun midi(name: String, octave: Int): Int =
         12 * (octave + 1) + (SEMITONES[name.uppercase(Locale.ROOT)[0]] ?: 0)
-
-    /** C major scale from C4 upward through four octaves up to C8, then it starts over. */
-    val SCALE: List<Int> = buildList {
-        val steps = listOf(0, 2, 4, 5, 7, 9, 11)
-        for (octave in 4..7) steps.forEach { add(12 * (octave + 1) + it) }
-        add(12 * 9) // C8
-    }
-
-    // --- Built-in pieces (public domain) ----------------------------------
-
-    val BUILT_IN: List<Pair<String, String>> = listOf(
-        "Ode an die Freude" to """
-            E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4/4. D4/8 D4/2
-            E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4/4. C4/8 C4/2
-            D4 D4 E4 C4 D4 E4/8 F4/8 E4 C4 D4 E4/8 F4/8 E4 D4 C4 D4 G3/2
-            E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4/4. C4/8 C4/2
-        """,
-        "Für Elise" to """
-            E5/8 D#5/8 E5/8 D#5/8 E5/8 B4/8 D5/8 C5/8 A4/4
-            C4/8 E4/8 A4/8 B4/4 E4/8 G#4/8 B4/8 C5/4
-            E4/8 E5/8 D#5/8 E5/8 D#5/8 E5/8 B4/8 D5/8 C5/8 A4/4
-            C4/8 E4/8 A4/8 B4/4 E4/8 C5/8 B4/8 A4/2
-        """,
-        "Eine kleine Nachtmusik" to """
-            G4/4 D4/8 G4/4 D4/8 G4/8 D4/8 G4/8 B4/8 D5/2
-            C5/4 A4/8 C5/4 A4/8 C5/8 A4/8 F#4/8 A4/8 D4/2
-        """
-    )
 }
 
 /** The user's own melodies, stored by name. */

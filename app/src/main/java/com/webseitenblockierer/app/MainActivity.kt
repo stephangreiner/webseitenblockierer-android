@@ -14,6 +14,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.webseitenblockierer.app.databinding.ActivityMainBinding
 
@@ -151,13 +152,36 @@ class MainActivity : AppCompatActivity() {
 
         val remove = Button(this).apply {
             text = getString(R.string.remove_button)
-            setOnClickListener {
-                store.removeBlockedSite(site)
-                renderList()
-            }
+            setOnClickListener { confirmRemove(site) }
         }
         row.addView(remove)
         return row
+    }
+
+    /** Taking a site off the list costs [CreditStore.REMOVE_SITE_COST] seconds of credit. */
+    private fun confirmRemove(site: String) {
+        val credit = CreditStore(this)
+        val cost = CreditStore.REMOVE_SITE_COST
+        val balance = credit.balance()
+        if (balance < cost) {
+            AlertDialog.Builder(this)
+                .setTitle(site)
+                .setMessage(getString(R.string.remove_not_enough, cost, balance))
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(site)
+            .setMessage(getString(R.string.remove_confirm, cost, balance))
+            .setPositiveButton(getString(R.string.remove_pay, cost)) { _, _ ->
+                if (credit.spend(cost)) {
+                    store.removeBlockedSite(site)
+                    renderList()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun dp(value: Int): Int =

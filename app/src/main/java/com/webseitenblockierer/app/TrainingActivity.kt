@@ -45,6 +45,13 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         private const val PREFS = "nur10_einstellungen"
         private const val KEY_EXERCISE = "uebung"
         private const val KEY_PICTURES = "bilderansicht"
+        private const val KEY_VIEW = "ansicht"
+        private const val KEY_LOGGING = "bewegungen_aufzeichnen"
+        private const val KEY_RECORD = "spielrekord_"
+
+        private const val VIEW_NUMBER = 0
+        private const val VIEW_PICTURES = 1
+        private const val VIEW_GAME = 2
         private const val KEY_SOUND = "tonmodus"
         private const val KEY_PIECE = "stueck"
         private const val KEY_RH_SMALL = "rueckenheber_klein"
@@ -72,6 +79,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var music: MusicPlayer
     private lateinit var melodies: MelodyStore
     private val synth = SynthPlayer()
+    private val logger by lazy { MotionLogger(this) }
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     private lateinit var sensorManager: SensorManager
@@ -80,7 +88,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
 
     // Settings
     private var exercise = Exercise.KNIEBEUGEN
-    private var pictureView = false
+    private var viewMode = VIEW_NUMBER
+    private var logging = false
     private var sound = SOUND_OFF
     private var piece = NO_PIECE
     private var rhSmall = false
@@ -95,6 +104,9 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private var smoothed = Float.NaN
     private var baseline = Float.NaN
     private var lastSampleNanos = 0L
+    // Range of the counting axis since the last rep: how strong the movement was.
+    private var repMin = Float.MAX_VALUE
+    private var repMax = -Float.MAX_VALUE
 
     // Setup views
     private lateinit var setupRoot: View
@@ -104,11 +116,14 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var startLabel: TextView
     private lateinit var pieceSpinner: Spinner
     private var pieceKeys: List<String> = emptyList()
+    private lateinit var loggingButton: Button
+    private lateinit var loggingInfo: TextView
 
     // Active views
     private lateinit var activeRoot: FrameLayout
     private lateinit var backgroundImage: ImageView
     private lateinit var graph: SensorGraphView
+    private lateinit var game: GameView
     private lateinit var countText: TextView
     private lateinit var timerText: TextView
     private lateinit var activeCredit: TextView
@@ -137,7 +152,10 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
         exercise = Exercise.fromKey(prefs.getString(KEY_EXERCISE, null))
-        pictureView = prefs.getBoolean(KEY_PICTURES, false)
+        viewMode = prefs.getInt(
+            KEY_VIEW, if (prefs.getBoolean(KEY_PICTURES, false)) VIEW_PICTURES else VIEW_NUMBER
+        ).coerceIn(VIEW_NUMBER, VIEW_GAME)
+        logging = prefs.getBoolean(KEY_LOGGING, false)
         sound = prefs.getString(KEY_SOUND, null)?.takeIf { it in SOUND_MODES } ?: SOUND_OFF
         piece = prefs.getString(KEY_PIECE, NO_PIECE) ?: NO_PIECE
         rhSmall = prefs.getBoolean(KEY_RH_SMALL, false)
@@ -175,7 +193,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
-        if (active && exercise.usesSensor) registerSensor()
+        if (active) registerSensor()
         if (!active) {
             // Songs or melodies may have been changed on their own screens.
             music.release()
@@ -192,6 +210,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        logger.stop()
         music.release()
         super.onDestroy()
     }
@@ -272,17 +291,17 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             })
         })
 
-        // Picture dropdown: number / pictures / manage pictures.
+        // View dropdown: number / pictures / game / manage pictures.
         column.addView(dropdownRow(
             getString(R.string.view_label),
             listOf(getString(R.string.view_number), getString(R.string.view_pictures),
-                getString(R.string.images_manage)),
-            if (pictureView) 1 else 0,
-            manageIndex = 2,
+                getString(R.string.view_game), getString(R.string.images_manage)),
+            viewMode,
+            manageIndex = 3,
             onManage = { startActivity(Intent(this, ImagesActivity::class.java)) }
         ) { pos ->
-            pictureView = pos == 1
-            prefs.edit().putBoolean(KEY_PICTURES, pictureView).apply()
+            viewMode = pos
+            prefs.edit().putInt(KEY_VIEW, viewMode).apply()
         })
 
         // Audio dropdown: off / own piano piece / songs / manage songs.
@@ -311,6 +330,59 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             setOnClickListener {
                 startActivity(Intent(this@TrainingActivity, StatsActivity::class.java))
             }
+        })
+
+        // Movement recordings, for tuning the counting and the game.
+        loggingButton = Button(this).apply {
+            isAllCaps = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(20) }
+            setOnClickListener {
+                logging = !logging
+                prefs.edit().putBoolean(KEY_LOGGING, logging).apply()
+                renderLogging()
+            }
+        }
+        column.addView(loggingButton)
+        loggingInfo = TextView(this).apply {
+            setTextColor(Ui.TEXT_DIM)
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        column.addView(loggingInfo)
+        column.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            addView(Button(this@TrainingActivity).apply {
+                text = getString(R.string.log_share)
+                isAllCaps = false
+                setOnClickListener {
+                    val shared = try {
+                        MotionLogger.share(this@TrainingActivity)
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (!shared) {
+                        Toast.makeText(this@TrainingActivity, R.string.log_none, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            })
+            addView(Button(this@TrainingActivity).apply {
+                text = getString(R.string.log_delete)
+                isAllCaps = false
+                setOnClickListener {
+                    androidx.appcompat.app.AlertDialog.Builder(this@TrainingActivity)
+                        .setMessage(R.string.log_delete_confirm)
+                        .setPositiveButton(R.string.delete) { _, _ ->
+                            MotionLogger.deleteAll(this@TrainingActivity)
+                            renderLogging()
+                        }
+                        .setNegativeButton(R.string.cancel, null)
+                        .show()
+                }
+            })
         })
 
         return ScrollView(this).apply {
@@ -419,7 +491,15 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         activeRoot.visibility = View.GONE
         renderExercise()
         renderPieces()
+        renderLogging()
         refreshCredit()
+    }
+
+    private fun renderLogging() {
+        loggingButton.text = getString(if (logging) R.string.log_on else R.string.log_off)
+        val files = MotionLogger.files(this)
+        val mb = MotionLogger.totalBytes(this) / 1_000_000.0
+        loggingInfo.text = getString(R.string.log_info, files.size, mb)
     }
 
     private fun renderExercise() {
@@ -442,6 +522,9 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
 
         graph = SensorGraphView(this).apply { setBackgroundColor(Ui.BACKGROUND) }
         frame.addView(graph, matchParent())
+
+        game = GameView(this)
+        frame.addView(game, matchParent())
 
         countText = TextView(this).apply {
             setTextColor(Color.BLACK)
@@ -542,7 +625,16 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         smoothed = Float.NaN
         baseline = Float.NaN
         lastSampleNanos = 0L
+        repMin = Float.MAX_VALUE
+        repMax = -Float.MAX_VALUE
         graph.clear()
+        if (viewMode == VIEW_GAME) {
+            game.start(
+                if (exercise == Exercise.RUECKENHEBER) GameView.Mode.FLY else GameView.Mode.JUMP,
+                prefs.getInt(KEY_RECORD + exercise.key, 0)
+            )
+        }
+        if (logging) logger.start(exercise, sensorManager)
 
         setupRoot.visibility = View.GONE
         activeRoot.visibility = View.VISIBLE
@@ -558,7 +650,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         }
         // Keep the screen on while training, like nur10's wake lock.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (exercise.usesSensor) registerSensor()
+        registerSensor()
         handler.post(timerTick)
     }
 
@@ -566,6 +658,12 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         active = false
         counter = null
         sensorManager.unregisterListener(this)
+        logger.stop()
+        if (viewMode == VIEW_GAME) {
+            game.stop()
+            val key = KEY_RECORD + exercise.key
+            if (game.score > prefs.getInt(key, 0)) prefs.edit().putInt(key, game.score).apply()
+        }
         handler.removeCallbacks(timerTick)
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -583,8 +681,11 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         )
         rhCurveButton.text = getString(if (rhCurve) R.string.rh_view_curve else R.string.rh_view_number)
 
-        val curve = rh && rhCurve
-        graph.visibility = if (curve) View.VISIBLE else View.GONE
+        val gameOn = viewMode == VIEW_GAME
+        game.visibility = if (gameOn) View.VISIBLE else View.GONE
+        graph.visibility = if (rh && rhCurve && !gameOn) View.VISIBLE else View.GONE
+        // Curve and game: the count moves small to the top so the view stays free.
+        val curve = (rh && rhCurve) || gameOn
         // In the curve view the count moves to the top so the graph stays readable.
         countText.textSize = if (curve) 40f else 120f
         countText.gravity = if (curve) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
@@ -593,20 +694,35 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         countText.setShadowLayer(12f, 0f, 0f, if (curve) Color.BLACK else Color.WHITE)
     }
 
+    /** The accelerometer counts; with recording on, all logged sensors are read too. */
     private fun registerSensor() {
-        accelerometer?.let {
-            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+        if (exercise.usesSensor || logging) {
+            accelerometer?.let {
+                sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+            }
+        }
+        if (logging) {
+            for ((type, _) in MotionLogger.SENSORS) {
+                if (type == Sensor.TYPE_ACCELEROMETER) continue
+                sensorManager.getDefaultSensor(type)?.let {
+                    sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+                }
+            }
         }
     }
 
     override fun onSensorChanged(event: SensorEvent) {
+        if (!active) return
+        logger.sensor(event)
+        if (event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
         val axis = exercise.axis ?: return
         val counter = counter ?: return
-        if (!active) return
         val value = event.values[axis]
         val now = SystemClock.elapsedRealtime()
 
         if (exercise != Exercise.RUECKENHEBER) {
+            repMin = minOf(repMin, value)
+            repMax = maxOf(repMax, value)
             counter.onValue(value, now)
             return
         }
@@ -628,6 +744,11 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         counter.high = baseline + delta
         counter.onValue(smoothed, now)
         if (rhCurve) graph.addSample(smoothed, baseline, counter.low, counter.high)
+        logger.event("rh", smoothed, baseline, counter.low, counter.high)
+        if (viewMode == VIEW_GAME) {
+            // Resting position = middle; one threshold distance up or down = top/bottom.
+            game.setFlyLevel(0.5f + (smoothed - baseline) / (2f * delta))
+        }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -640,12 +761,27 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         credit.add(1)
         ReminderScheduler.cancelNotification(this)
         if (exercise == Exercise.RUECKENHEBER) graph.markRep()
+        logger.event("rep", count.toFloat())
+        if (viewMode == VIEW_GAME) game.jump(jumpStrength())
 
         playRepSound()
-        if (pictureView && count % 10 == 0) showRandomImage()
+        if (viewMode == VIEW_PICTURES && count % 10 == 0) showRandomImage()
 
         renderCount()
         refreshCredit()
+    }
+
+    /**
+     * How strong the last rep was, 0..1, from the range of the counting axis since
+     * the rep before. Push-ups (tapping) get a medium jump.
+     */
+    private fun jumpStrength(): Float {
+        if (!exercise.usesSensor || repMax < repMin) return 0.5f
+        val range = repMax - repMin
+        repMin = Float.MAX_VALUE
+        repMax = -Float.MAX_VALUE
+        // nur10's zones span 8..12, so a rep moves the value by at least ~4.
+        return ((range - 4f) / 12f).coerceIn(0f, 1f)
     }
 
     private fun playRepSound() {

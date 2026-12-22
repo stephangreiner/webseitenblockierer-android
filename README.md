@@ -56,7 +56,7 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
 - **Ansicht** (Dropdown): „Zahl", „Bilder" – alle 10 Wiederholungen
   erscheint ein zufälliges eigenes Bild („Bilder verwalten…" zum Hinzufügen und
   Löschen) – oder **„Spiel"**, je Übung ein eigenes:
-  - *Kniebeugen (und Klimmzüge) – Hürdenlauf:* jede Kniebeuge ein kleiner
+  - *Kniebeugen – Hürdenlauf:* jede Kniebeuge ein kleiner
     Hopser für die niedrigen Sterne; ein **echter Sprung** (erkannt am freien
     Fall des Handys) ist ein großer Sprung über Hürden, je länger in der Luft,
     desto höher.
@@ -65,6 +65,13 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
     bis ×5 Punkte. „Spiel: umgekehrt" tauscht oben und unten.
   - *Liegestütze – Schlange:* Jeder Nasen-Tap bewegt die Schlange einen Schritt
     zur angetippten Stelle; Futter lässt sie wachsen.
+  - **Klimmzüge – Tonleiter-Gipfel** (vor allem zum Hören): jeder Klimmzug
+    eine Stufe und der nächste Ton einer steigenden Tonleiter; im gewohnten
+    Takt klingt eine Quinte mit (+1 Punkt); nach 8 Stufen Gipfel-Akkord, der
+    nächste Berg einen Ganzton höher.
+  - **Töne** bei Sternen, Toren, Futter (hell) und Hindernissen (dumpf).
+  - **Steigende Schwierigkeit**: alle 30 s eine neue Stufe (bis 5) – schneller,
+    dichtere Hürden, engere Tore, Felsen im Schlangenfeld.
   - **Lenkrad** (Kniebeugen, Rückenheber): seitlich kippen steuert das Tempo –
     rechte Seite tiefer = Turbo (Punkte ×2), rechte Seite höher = Bremse.
   - Rekord pro Übung.

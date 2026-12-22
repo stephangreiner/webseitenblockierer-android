@@ -695,6 +695,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             val g = when (exercise) {
                 Exercise.RUECKENHEBER -> FlyGame(this)
                 Exercise.LIEGESTUETZE -> SnakeGame(this)
+                Exercise.KLIMMZUEGE -> ClimbGame(this)
                 else -> JumpGame(this)
             }
             gameHolder.removeAllViews()
@@ -935,7 +936,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         lastRepAt = nowMs
         if (viewMode == VIEW_GAME) game?.onRep(jumpStrength())
 
-        playRepSound()
+        // The pull-up game plays its own scale instead of the rep sound.
+        if (game?.ownsRepSound != true) playRepSound()
         if (viewMode == VIEW_PICTURES && count % 10 == 0) showRandomImage()
 
         renderCount()

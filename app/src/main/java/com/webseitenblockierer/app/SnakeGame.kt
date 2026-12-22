@@ -11,7 +11,8 @@ import kotlin.random.Random
  * Push-ups: "Schlange". Every push-up is a nose tap on the screen; the snake
  * moves one step from its head towards the tapped spot. Food appears at random
  * places; eating it makes the snake longer and scores. If the head runs into
- * its own body, the snake loses the tail from there — no game over.
+ * its own body, the snake loses the tail from there — no game over. With
+ * every stage a rock appears; a step onto a rock is blocked.
  *
  * The recordings show a steady tap every ~0.65 s; one step per tap keeps the
  * snake moving at the user's own push-up tempo. Positions are in pixels.
@@ -38,6 +39,9 @@ class SnakeGame(context: Context) : GameView(context) {
     private var tapY = Float.NaN
     private var tapAt = -10f
     private var grow = 0
+    private val rocksX = ArrayList<Float>()
+    private val rocksY = ArrayList<Float>()
+    private val rock = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(120, 110, 100) }
     private var cutUntil = 0f
 
     private val bg = Paint().apply { color = Color.rgb(25, 40, 30) }
@@ -61,6 +65,8 @@ class SnakeGame(context: Context) : GameView(context) {
         foodX = Float.NaN
         tapX = Float.NaN
         grow = 0
+        rocksX.clear()
+        rocksY.clear()
         stepAt = -10f
         cutUntil = 0f
     }
@@ -78,22 +84,37 @@ class SnakeGame(context: Context) : GameView(context) {
         placeFood(w, h)
     }
 
-    private fun placeFood(w: Float, h: Float) {
+    /** A free spot: not on the snake, rocks or food, not next to the head. */
+    private fun freeSpot(w: Float, h: Float): Pair<Float, Float>? {
         val step = minOf(w, h) * STEP
-        repeat(20) {
+        repeat(30) {
             val x = step + Random.nextFloat() * (w - 2 * step)
             val y = h * FIELD_TOP + step / 2 + Random.nextFloat() * (h * (FIELD_BOTTOM - FIELD_TOP) - step)
-            // Not on the snake and not right next to the head.
             if (xs.indices.none { hypot(xs[it] - x, ys[it] - y) < step * 1.2f } &&
+                rocksX.indices.none { hypot(rocksX[it] - x, rocksY[it] - y) < step * 1.5f } &&
+                (foodX.isNaN() || hypot(foodX - x, foodY - y) > step * 1.5f) &&
                 (xs.isEmpty() || hypot(xs[0] - x, ys[0] - y) > step * 3f)
-            ) {
-                foodX = x
-                foodY = y
-                return
-            }
+            ) return x to y
         }
-        foodX = w / 2f
-        foodY = h * FIELD_TOP + step
+        return null
+    }
+
+    private fun placeFood(w: Float, h: Float) {
+        foodX = Float.NaN
+        val spot = freeSpot(w, h)
+        if (spot != null) {
+            foodX = spot.first
+            foodY = spot.second
+        } else {
+            foodX = w / 2f
+            foodY = h * FIELD_TOP + minOf(w, h) * STEP
+        }
+    }
+
+    override fun onStage(stage: Int) {
+        val spot = freeSpot(width.toFloat(), height.toFloat()) ?: return
+        rocksX.add(spot.first)
+        rocksY.add(spot.second)
     }
 
     override fun onTap(x: Float, y: Float) {
@@ -114,6 +135,12 @@ class SnakeGame(context: Context) : GameView(context) {
         val k = minOf(1f, step / dist)
         val nx = (xs[0] + dx * k).coerceIn(step / 2, w - step / 2)
         val ny = (ys[0] + dy * k).coerceIn(h * FIELD_TOP + step / 2, h * FIELD_BOTTOM - step / 2)
+        if (rocksX.indices.any { hypot(rocksX[it] - nx, rocksY[it] - ny) < step * 0.8f }) {
+            // Blocked by a rock: the snake stays, a dull sound.
+            cutUntil = time + 0.25f
+            soundBad()
+            return
+        }
 
         prevHeadX = xs[0]
         prevHeadY = ys[0]
@@ -133,6 +160,7 @@ class SnakeGame(context: Context) : GameView(context) {
                     ys.removeAt(ys.size - 1)
                 }
                 cutUntil = time + 0.4f
+                soundBad()
                 break
             }
         }
@@ -141,6 +169,7 @@ class SnakeGame(context: Context) : GameView(context) {
             score += 1
             grow += 1
             flash(0.25f)
+            soundGreat()
             placeFood(w, h)
         }
     }
@@ -155,6 +184,8 @@ class SnakeGame(context: Context) : GameView(context) {
         border.strokeWidth = step * 0.05f
         canvas.drawRect(step * 0.1f, h * FIELD_TOP, w - step * 0.1f, h * FIELD_BOTTOM, border)
         if (xs.isEmpty()) return
+
+        for (i in rocksX.indices) canvas.drawCircle(rocksX[i], rocksY[i], step * 0.42f, rock)
 
         if (!foodX.isNaN()) {
             val pulse = 1f + 0.1f * kotlin.math.sin(time * 6f)

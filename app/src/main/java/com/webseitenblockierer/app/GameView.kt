@@ -9,11 +9,16 @@ import android.view.View
 /**
  * Base of the training games ("Ansicht: Spiel"): runs the frame loop, keeps
  * score and record and draws them at the top. Each exercise has its own game:
- * [JumpGame] (squats, pull-ups), [FlyGame] (back extensions), [SnakeGame]
- * (push-ups). The training screen feeds the inputs it has:
+ * [JumpGame] (squats), [FlyGame] (back extensions), [SnakeGame] (push-ups),
+ * [ClimbGame] (pull-ups, mainly by ear). Difficulty rises in stages. The training screen feeds the inputs it has:
  * reps ([onRep]), real jumps ([onJump]), tilt ([setLevel]) and taps ([onTap]).
  */
 abstract class GameView(context: Context) : View(context) {
+
+    companion object {
+        const val STAGE_SECONDS = 30f
+        const val MAX_STAGE = 5
+    }
 
     var score = 0
         protected set
@@ -39,6 +44,25 @@ abstract class GameView(context: Context) : View(context) {
     /** Typical time between reps, adapted while playing. */
     protected var repInterval = 1.2f
         private set
+    /** The last rep came at the usual tempo (within ±25 %). */
+    protected var steadyRep = false
+        private set
+    private var intervals = 0
+
+    /**
+     * Difficulty rises every [STAGE_SECONDS]: stage 1..[MAX_STAGE]. Games use
+     * [difficulty] (1.0 .. 1.6) for speed, density or narrower gaps.
+     */
+    protected var stage = 1
+        private set
+    protected val difficulty: Float get() = 1f + 0.15f * (stage - 1)
+    private var stageShownUntil = 0f
+
+    /** Game sounds: short synth notes, independent of the rep sound setting. */
+    private val sfx = SynthPlayer()
+
+    /** True if the game plays its own note per rep (the rep sound is then skipped). */
+    open val ownsRepSound: Boolean = false
 
     private val scoreText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE; textAlign = Paint.Align.CENTER
@@ -53,6 +77,10 @@ abstract class GameView(context: Context) : View(context) {
         repInterval = 1.2f
         steer = 0f
         steerTarget = 0f
+        steadyRep = false
+        intervals = 0
+        stage = 1
+        stageShownUntil = 0f
         running = true
         lastNanos = 0L
         reset()
@@ -65,8 +93,36 @@ abstract class GameView(context: Context) : View(context) {
 
     /** Time between the last two reps; pauses (> 3 s) are ignored. */
     fun onRepInterval(seconds: Float) {
+        steadyRep = false
         if (seconds <= 0f || seconds > 3f) return
+        steadyRep = intervals >= 2 && kotlin.math.abs(seconds - repInterval) < repInterval * 0.25f
+        intervals++
         repInterval += (seconds - repInterval) * 0.3f
+    }
+
+    // --- Sounds -----------------------------------------------------------
+
+    /** Collected something: a bright short note. */
+    protected fun soundGood() = sfx.playMidi(88, 0.18f)             // E6
+
+    /** Something bigger (hurdle cleared, streak, food): two rising notes. */
+    protected fun soundGreat() {
+        sfx.playMidi(84, 0.2f)                                      // C6
+        postDelayed({ sfx.playMidi(91, 0.3f) }, 90)                 // G6
+    }
+
+    /** Hit an obstacle: a low dull note. */
+    protected fun soundBad() = sfx.playMidi(43, 0.35f)              // G2
+
+    /** A note of the game's own melody. */
+    protected fun soundNote(midi: Int, seconds: Float = 0.4f) = sfx.playMidi(midi, seconds)
+
+    /** New stage: a short rising fanfare. */
+    private fun soundStage() {
+        sfx.playMidi(72, 0.15f)
+        postDelayed({ sfx.playMidi(76, 0.15f) }, 120)
+        postDelayed({ sfx.playMidi(79, 0.15f) }, 240)
+        postDelayed({ sfx.playMidi(84, 0.4f) }, 360)
     }
 
     /** A counted rep; [strength] 0..1 from the size of the movement. */
@@ -85,6 +141,9 @@ abstract class GameView(context: Context) : View(context) {
 
     /** A tap at view coordinates. */
     open fun onTap(x: Float, y: Float) {}
+
+    /** A new difficulty stage started. */
+    protected open fun onStage(stage: Int) {}
 
     protected abstract fun reset()
     protected abstract fun update(dt: Float, w: Float, h: Float)
@@ -112,6 +171,13 @@ abstract class GameView(context: Context) : View(context) {
             lastNanos = now
             time += dt
             steer += (steerTarget - steer) * (dt / (0.25f + dt))
+            val newStage = minOf(MAX_STAGE, 1 + (time / STAGE_SECONDS).toInt())
+            if (newStage != stage) {
+                stage = newStage
+                stageShownUntil = time + 2f
+                onStage(stage)
+                soundStage()
+            }
             update(dt, w, h)
         }
         drawGame(canvas, w, h)
@@ -125,6 +191,11 @@ abstract class GameView(context: Context) : View(context) {
             context.getString(R.string.game_record, maxOf(record, score)),
             w / 2f, h * 0.17f + unit * 0.06f, scoreText
         )
+        if (time < stageShownUntil) {
+            scoreText.textSize = unit * 0.09f
+            canvas.drawText(context.getString(R.string.game_stage, stage), w / 2f, h * 0.5f, scoreText)
+            scoreText.textSize = unit * 0.04f
+        }
         if (steer > 0.5f || steer < -0.5f) {
             canvas.drawText(
                 context.getString(if (steer > 0f) R.string.game_turbo else R.string.game_brake),

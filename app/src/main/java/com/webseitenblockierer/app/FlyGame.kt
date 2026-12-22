@@ -20,7 +20,13 @@ import android.graphics.Shader
  */
 class FlyGame(context: Context) : GameView(context) {
 
-    private class Gate(var x: Float, val center: Float, var done: Boolean = false, var hit: Boolean = false)
+    private class Gate(
+        var x: Float, val center: Float, val gap: Float,
+        var done: Boolean = false, var hit: Boolean = false
+    )
+
+    /** The gap narrows with the stages: 0.36 .. 0.28 of the fly zone. */
+    private fun gapNow() = GAP - 0.02f * (stage - 1)
 
     companion object {
         private const val TOP = 0.26f      // fly zone below the score
@@ -72,12 +78,12 @@ class FlyGame(context: Context) : GameView(context) {
         val aspect = w / h
         level += (target - level) * (dt / (EASE + dt))
 
-        gates.forEach { it.x -= SPEED * speedFactor * dt }
+        gates.forEach { it.x -= SPEED * speedFactor * difficulty * dt }
         gates.removeAll { it.x < -0.1f }
         nextGateIn -= dt * speedFactor
         if (nextGateIn <= 0f) {
             val center = if (nextHigh) 0.78f else 0.22f
-            gates.add(Gate(aspect + 0.05f, center))
+            gates.add(Gate(aspect + 0.05f, center, gap = gapNow()))
             nextHigh = !nextHigh
             nextGateIn = (repInterval / 2f).coerceIn(0.45f, 1.5f)
         }
@@ -87,17 +93,19 @@ class FlyGame(context: Context) : GameView(context) {
             if (g.done) continue
             if (g.x <= px + RADIUS && g.x + GATE_W >= px - RADIUS) {
                 // Inside the gate's column: check the gap.
-                if (kotlin.math.abs(level - g.center) > GAP / 2f) {
+                if (kotlin.math.abs(level - g.center) > g.gap / 2f) {
                     g.done = true
                     g.hit = true
                     streak = 0
                     hitUntil = time + 0.3f
+                    soundBad()
                 }
             } else if (g.x + GATE_W < px - RADIUS) {
                 g.done = true
                 streak += 1
                 score += minOf(1 + streak / 5, 5) * pointsFactor
                 flash()
+                if (streak % 5 == 0) soundGreat() else soundGood()
             }
         }
     }
@@ -110,8 +118,8 @@ class FlyGame(context: Context) : GameView(context) {
         for (g in gates) {
             val left = g.x * h
             val right = (g.x + GATE_W) * h
-            val gapTop = yOf(g.center + GAP / 2f) * h
-            val gapBottom = yOf(g.center - GAP / 2f) * h
+            val gapTop = yOf(g.center + g.gap / 2f) * h
+            val gapBottom = yOf(g.center - g.gap / 2f) * h
             val paint = if (g.hit) wallHit else wall
             canvas.drawRect(left, TOP * h, right, gapTop, paint)
             canvas.drawRect(left, gapBottom, right, BOTTOM * h, paint)

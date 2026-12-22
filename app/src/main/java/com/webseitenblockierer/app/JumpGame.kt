@@ -113,7 +113,7 @@ class JumpGame(context: Context) : GameView(context) {
             vy = minOf(vy, 0f)
         }
 
-        val dx = SPEED * speedFactor * dt
+        val dx = SPEED * speedFactor * difficulty * dt
         stars.forEach { it.x -= dx }
         hurdles.forEach { it.x -= dx }
         stars.removeAll { it.x < -0.1f }
@@ -129,7 +129,7 @@ class JumpGame(context: Context) : GameView(context) {
             val hx = aspect + 0.6f
             hurdles.add(Hurdle(hx))
             for (i in -2..2) stars.add(Star(hx + HURDLE_W / 2 + i * 0.07f, 0.42f - 0.02f * i * i))
-            nextHurdleIn = 6f + Random.nextFloat() * 4f
+            nextHurdleIn = (6f + Random.nextFloat() * 4f) / difficulty
             nextArcIn = maxOf(nextArcIn, 3.2f)
         } else if (nextArcIn <= 0f) {
             // A low arc at hop height, one per rep at the user's own tempo.
@@ -143,6 +143,7 @@ class JumpGame(context: Context) : GameView(context) {
                 s.taken = true
                 score += pointsFactor
                 flash()
+                soundGood()
             }
         }
         for (hd in hurdles) {
@@ -151,10 +152,12 @@ class JumpGame(context: Context) : GameView(context) {
             if (overlapX && py - BALL_R < HURDLE_H) {
                 hd.hit = true
                 score = maxOf(0, score - 3)
+                soundBad()
             } else if (hd.x + HURDLE_W < px - BALL_R) {
                 hd.cleared = true
                 score += 2 * pointsFactor
                 flash(0.3f)
+                soundGreat()
             }
         }
     }

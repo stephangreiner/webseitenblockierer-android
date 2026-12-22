@@ -37,6 +37,7 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `2026-12-22_08-45-07_kniebeugen.csv` | Kniebeugen | 74 s | 65 | ~73 | Handy flach vor dem Körper, ~1 s pro Kniebeuge, gleichmäßig. Pause bei 58 s. |
 | `2026-12-22_08-50-30_rueckenheber.csv` | Rückenheber | 84 s | 52 | ~97 | Querformat, ~0,75 s pro Wiederholung. 44–66 s heftige Bewegungen, alte Zählung erkannte dort nichts. |
 | `2026-12-22_08-53-08_liegestuetze.csv` | Liegestütze | 68 s | 71 (Taps) | 71 | Handy liegt am Boden, Tap alle ~0,65 s. Sensoren zeigen die Taps nicht (Ausschlag 0,018 bei Rauschen 0,013). |
+| `2026-12-22_15-12-14_rueckenheber.csv` | Rückenheber-Haltung, **nur Steuerbewegungen** | 70 s | 6 (Fehlzählungen durch Kippen) | – | Ruhig 0–6 s; seitlich kippen 6–10 s (Schwerkraft y −7, „rechte Hand hoch“) und 11–14 s (+6,5, links); vor/zurück 16–19 s (z +6) und 20–25 s (z −4,3); leichtes Drehen ~29–33 s; Wiederholung seitlich 39–45 s (y −5,5) und 49–55 s (y +6); 57–60 s z +4. Jede Bewegung ~1×, langsam (1–2 s), gehalten 2–4 s. |
 | `2026-12-22_09-03-43_kniebeugen.csv` | Kniebeugen | 82 s | 56 | ~70 | 4–22 s und 34–47 s **Sprungkniebeugen** (16 Sprünge), sonst normal. 59–67 s Pause. |
 
 ## Erkenntnisse
@@ -56,6 +57,12 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
   ~1–2 m/s² (~6–10°). Mit mitlaufendem Bereich (Hüllkurve, τ = 4 s) ergibt das
   eine gut steuerbare Höhe 0…1 → Flugspiel „Tore“. Welche Richtung „oben“ ist,
   ist noch nicht bestätigt (Schalter „Spiel: umgekehrt“).
-- **Steuerbewegungen** (seitlich kippen, drehen) sind noch nicht bewusst
-  aufgenommen. Gyroskop während Kniebeugen ruhig (~±0,5 rad/s), bewusstes
-  Kippen hebt sich vermutlich deutlich ab.
+- **Steuerbewegungen Rückenheber:** Seitliches Kippen (Schwerkraft y) ist sauber
+  von der Übung getrennt: während echter Rückenheber bleibt y zwischen −1,0 und
+  +0,5 (1.–99. Perzentil), bewusstes Kippen erreicht ±5,5…7 (~35–45°). Schwelle
+  ±3 trennt eindeutig. „Rechte Hand hoch“ = y negativ (falls die Reihenfolge
+  der Anleitung eingehalten wurde). Vor/zurück kippen (z) liegt auf derselben
+  Achse wie die Übung (dort 0…3), ist nur durch die Größe (bis +6 / −4,3)
+  unterscheidbar. Drehen (Azimut) ist schwach und durch den ±180°-Sprung
+  unzuverlässig.
+- **Steuerbewegungen Kniebeugen** sind noch nicht bewusst aufgenommen.

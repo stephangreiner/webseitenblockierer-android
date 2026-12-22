@@ -57,8 +57,10 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
   erscheint ein zufälliges eigenes Bild („Bilder verwalten…" zum Hinzufügen und
   Löschen) – oder **„Spiel"**: Eine Kugel läuft nach rechts und sammelt Sterne.
   Bei Kniebeugen (und Liegestützen per Antippen) ist jede Wiederholung ein
-  Sprung, eine kräftigere Bewegung springt höher. Bei Rückenhebern steuert die
-  Neigung des Handys direkt die Flughöhe. Rekord pro Übung.
+  Sprung, eine kräftigere Bewegung springt höher; die Sterne kommen im eigenen
+  Wiederholungstempo. Bei Rückenhebern steuert die Neigung des Handys (vor/zurück)
+  direkt die Flughöhe, der Bereich passt sich der Bewegung an; „Spiel:
+  umgekehrt" tauscht oben und unten. Rekord pro Übung.
 - **Audio** (Dropdown):
   - *Kein Ton*
   - *Eigenes Klavierstück* – jede Wiederholung spielt die nächste Note einer
@@ -73,6 +75,11 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
   gemessene Ruhelage, „Klein" für kleine Ausschläge) und *Ansicht Zahl/Kurve*
   (Live-Kurve des Sensors mit den Zählschwellen und Markierung jeder
   Wiederholung).
+- **Zählung**: Schmitt-Trigger (Zustand wechselt erst jenseits der oberen bzw.
+  unteren Schwelle, Zittern dazwischen zählt nicht), mindestens 0,3 s zwischen
+  zwei Wiederholungen, bei Kniebeugen/Klimmzügen leicht geglättet. An
+  aufgezeichneten Runden geprüft: Kniebeugen 72 statt 65, schnelle Rückenheber
+  95 statt 52 erkannt.
 - Statistik pro Tag und Monat.
 - **Bewegungen aufzeichnen** (Schalter auf dem Startbildschirm): speichert pro
   Trainingsrunde alle Sensordaten (Beschleunigung mit/ohne Schwerkraft,

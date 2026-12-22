@@ -76,6 +76,8 @@
     <string name="rh_sensitivity_small">Empfindlichkeit: Klein</string>
     <string name="rh_view_number">Ansicht: Zahl</string>
     <string name="rh_view_curve">Ansicht: Kurve</string>
+    <string name="rh_game_normal">Spiel: normal</string>
+    <string name="rh_game_inverted">Spiel: umgekehrt</string>
     <string name="melody_edit">Melodien bearbeiten…</string>
     <string name="melody_title">Eigene Melodien</string>
     <string name="melody_new">Neue Melodie</string>

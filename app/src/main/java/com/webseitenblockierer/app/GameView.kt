@@ -49,6 +49,8 @@ class GameView(context: Context) : View(context) {
     private var nextStarIn = 0f
     private var flyPathPhase = 0f
     private var flashUntil = 0f
+    /** Typical time between reps; star arcs come at this rhythm. */
+    private var repInterval = 1.2f
 
     private val bg = Paint()
     private val ground = Paint().apply { color = Color.rgb(46, 125, 50) }
@@ -87,6 +89,7 @@ class GameView(context: Context) : View(context) {
         stars.clear()
         nextStarIn = 0.5f
         flyPathPhase = Random.nextFloat() * 6f
+        repInterval = 1.2f
         running = true
         lastNanos = 0L
         postInvalidateOnAnimation()
@@ -103,6 +106,12 @@ class GameView(context: Context) : View(context) {
         val v0 = sqrt(2f * GRAVITY * height)
         // A new rep while still in the air boosts the ball again.
         vy = maxOf(vy, v0)
+    }
+
+    /** Time between the last two reps; pauses (> 3 s) are ignored. */
+    fun onRepInterval(seconds: Float) {
+        if (seconds <= 0f || seconds > 3f) return
+        repInterval += (seconds - repInterval) * 0.3f
     }
 
     /** Fly mode: 0 = lowest, 1 = highest position. */
@@ -161,7 +170,8 @@ class GameView(context: Context) : View(context) {
                         stars.add(Star(x + (i + 2) * 0.08f, top - drop))
                     }
                 }
-                nextStarIn = 1.6f + Random.nextFloat() * 0.8f
+                // One arc per rep at the user's own tempo (recorded: ~1 s per squat).
+                nextStarIn = repInterval.coerceIn(0.8f, 2.5f) * (0.9f + Random.nextFloat() * 0.3f)
             }
             Mode.FLY -> {
                 // A smooth wavy path between the lowest and highest position.

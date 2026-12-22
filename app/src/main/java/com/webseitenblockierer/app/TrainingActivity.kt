@@ -76,6 +76,11 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         private const val TILT_ENVELOPE_TAU = 4f  // s
         private const val TILT_MIN_RANGE = 0.8f   // m/s² of gravity, ~5°
         private const val KEY_RH_INVERT = "rueckenheber_spiel_umgekehrt"
+        // Squat game: real jumps, detected as free fall (tuned on recordings).
+        private const val JUMP_SMOOTH_TAU = 0.04f
+        private const val JUMP_FREE_FALL = 3.5f   // m/s²
+        private const val JUMP_LANDED = 6f
+        private const val JUMP_MIN_FLIGHT = 0.12f // s
     }
 
     private lateinit var credit: CreditStore
@@ -119,6 +124,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private var tiltLow = Float.NaN
     private var tiltHigh = Float.NaN
     private var lastTiltNanos = 0L
+    private var jumpMag = Float.NaN
+    private var airborneSince = 0L
 
     // Setup views
     private lateinit var setupRoot: View
@@ -128,14 +135,14 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var startLabel: TextView
     private lateinit var pieceSpinner: Spinner
     private var pieceKeys: List<String> = emptyList()
-    private lateinit var loggingButton: Button
-    private lateinit var loggingInfo: TextView
+    private lateinit var loggingSpinner: Spinner
 
     // Active views
     private lateinit var activeRoot: FrameLayout
     private lateinit var backgroundImage: ImageView
     private lateinit var graph: SensorGraphView
-    private lateinit var game: GameView
+    private lateinit var gameHolder: FrameLayout
+    private var game: GameView? = null
     private lateinit var countText: TextView
     private lateinit var timerText: TextView
     private lateinit var activeCredit: TextView
@@ -346,57 +353,11 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             }
         })
 
-        // Movement recordings, for tuning the counting and the game.
-        loggingButton = Button(this).apply {
-            isAllCaps = false
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(20) }
-            setOnClickListener {
-                logging = !logging
-                prefs.edit().putBoolean(KEY_LOGGING, logging).apply()
-                renderLogging()
-            }
-        }
-        column.addView(loggingButton)
-        loggingInfo = TextView(this).apply {
-            setTextColor(Ui.TEXT_DIM)
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(4))
-        }
-        column.addView(loggingInfo)
-        column.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            addView(Button(this@TrainingActivity).apply {
-                text = getString(R.string.log_share)
-                isAllCaps = false
-                setOnClickListener {
-                    val shared = try {
-                        MotionLogger.share(this@TrainingActivity)
-                    } catch (_: Exception) {
-                        false
-                    }
-                    if (!shared) {
-                        Toast.makeText(this@TrainingActivity, R.string.log_none, Toast.LENGTH_SHORT).show()
-                    }
-                }
-            })
-            addView(Button(this@TrainingActivity).apply {
-                text = getString(R.string.log_delete)
-                isAllCaps = false
-                setOnClickListener {
-                    androidx.appcompat.app.AlertDialog.Builder(this@TrainingActivity)
-                        .setMessage(R.string.log_delete_confirm)
-                        .setPositiveButton(R.string.delete) { _, _ ->
-                            MotionLogger.deleteAll(this@TrainingActivity)
-                            renderLogging()
-                        }
-                        .setNegativeButton(R.string.cancel, null)
-                        .show()
-                }
-            })
+        // Movement recordings (for tuning counting and games), tucked into one
+        // dropdown: off / on / share… / delete….
+        loggingSpinner = Spinner(this)
+        column.addView(labeledRow(getString(R.string.log_label), loggingSpinner).apply {
+            setPadding(0, dp(20), 0, dp(6))
         })
 
         return ScrollView(this).apply {
@@ -510,10 +471,51 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun renderLogging() {
-        loggingButton.text = getString(if (logging) R.string.log_on else R.string.log_off)
-        val files = MotionLogger.files(this)
+        val files = MotionLogger.files(this).size
         val mb = MotionLogger.totalBytes(this) / 1_000_000.0
-        loggingInfo.text = getString(R.string.log_info, files.size, mb)
+        val entries = listOf(
+            getString(R.string.log_off), getString(R.string.log_on),
+            getString(R.string.log_share_entry, files, mb), getString(R.string.log_delete_entry)
+        )
+        val current = if (logging) 1 else 0
+        loggingSpinner.onItemSelectedListener = null
+        loggingSpinner.adapter =
+            ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, entries)
+        loggingSpinner.setSelection(current, false)
+        loggingSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                when (pos) {
+                    0, 1 -> if ((pos == 1) != logging) {
+                        logging = pos == 1
+                        prefs.edit().putBoolean(KEY_LOGGING, logging).apply()
+                    }
+                    2 -> {
+                        loggingSpinner.setSelection(current, false)
+                        val shared = try {
+                            MotionLogger.share(this@TrainingActivity)
+                        } catch (_: Exception) {
+                            false
+                        }
+                        if (!shared) {
+                            Toast.makeText(this@TrainingActivity, R.string.log_none, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    3 -> {
+                        loggingSpinner.setSelection(current, false)
+                        androidx.appcompat.app.AlertDialog.Builder(this@TrainingActivity)
+                            .setMessage(R.string.log_delete_confirm)
+                            .setPositiveButton(R.string.delete) { _, _ ->
+                                MotionLogger.deleteAll(this@TrainingActivity)
+                                renderLogging()
+                            }
+                            .setNegativeButton(R.string.cancel, null)
+                            .show()
+                    }
+                }
+            }
+
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
     }
 
     private fun renderExercise() {
@@ -537,15 +539,23 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         graph = SensorGraphView(this).apply { setBackgroundColor(Ui.BACKGROUND) }
         frame.addView(graph, matchParent())
 
-        game = GameView(this)
-        frame.addView(game, matchParent())
+        gameHolder = FrameLayout(this)
+        frame.addView(gameHolder, matchParent())
 
         countText = TextView(this).apply {
             setTextColor(Color.BLACK)
             gravity = Gravity.CENTER
             setShadowLayer(12f, 0f, 0f, Color.WHITE)
-            // Push-ups: tap anywhere (nose on the screen) to count.
-            setOnClickListener { if (!exercise.usesSensor) countRep() }
+            // Push-ups: tap anywhere (nose on the screen) to count; in the game the
+            // spot of the tap steers the snake.
+            setOnTouchListener { view, e ->
+                if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN && !exercise.usesSensor) {
+                    game?.onTap(e.x, e.y)
+                    countRep()
+                    view.performClick()
+                }
+                true
+            }
         }
         frame.addView(countText, matchParent())
 
@@ -651,12 +661,22 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         tiltLow = Float.NaN
         tiltHigh = Float.NaN
         lastTiltNanos = 0L
+        jumpMag = Float.NaN
+        airborneSince = 0L
         graph.clear()
+        game = null
+        gameHolder.removeAllViews()
         if (viewMode == VIEW_GAME) {
-            game.start(
-                if (exercise == Exercise.RUECKENHEBER) GameView.Mode.FLY else GameView.Mode.JUMP,
-                prefs.getInt(KEY_RECORD + exercise.key, 0)
-            )
+            // Each exercise has its own game.
+            val g = when (exercise) {
+                Exercise.RUECKENHEBER -> FlyGame(this)
+                Exercise.LIEGESTUETZE -> SnakeGame(this)
+                else -> JumpGame(this)
+            }
+            gameHolder.removeAllViews()
+            gameHolder.addView(g, matchParent())
+            game = g
+            g.start(prefs.getInt(KEY_RECORD + exercise.key, 0))
         }
         if (logging) logger.start(exercise, sensorManager)
 
@@ -684,9 +704,11 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         sensorManager.unregisterListener(this)
         logger.stop()
         if (viewMode == VIEW_GAME) {
-            game.stop()
-            val key = KEY_RECORD + exercise.key
-            if (game.score > prefs.getInt(key, 0)) prefs.edit().putInt(key, game.score).apply()
+            game?.let { g ->
+                g.stop()
+                val key = KEY_RECORD + exercise.key
+                if (g.score > prefs.getInt(key, 0)) prefs.edit().putInt(key, g.score).apply()
+            }
         }
         handler.removeCallbacks(timerTick)
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -710,7 +732,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         rhInvertButton.visibility = if (viewMode == VIEW_GAME) View.VISIBLE else View.GONE
 
         val gameOn = viewMode == VIEW_GAME
-        game.visibility = if (gameOn) View.VISIBLE else View.GONE
+        gameHolder.visibility = if (gameOn) View.VISIBLE else View.GONE
         graph.visibility = if (rh && rhCurve && !gameOn) View.VISIBLE else View.GONE
         // Curve and game: the count moves small to the top so the view stays free.
         val curve = (rh && rhCurve) || gameOn
@@ -766,6 +788,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             baseline = value
         }
 
+        if (exercise == Exercise.KNIEBEUGEN && viewMode == VIEW_GAME) detectJump(event, dt)
+
         if (exercise != Exercise.RUECKENHEBER) {
             smoothed += (value - smoothed) * (dt / (SMOOTH_TAU + dt))
             repMin = minOf(repMin, smoothed)
@@ -785,6 +809,25 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         counter.onValue(smoothed, now)
         if (rhCurve) graph.addSample(smoothed, baseline, counter.low, counter.high)
         logger.event("rh", smoothed, baseline, counter.low, counter.high)
+    }
+
+    /**
+     * Squats: a real jump shows as free fall — while the phone is in the air the
+     * accelerometer reads almost nothing. Recorded jumps: 0.23–0.43 s below
+     * 3.5 m/s² (smoothed); normal squats never stay that low for 0.12 s. While in
+     * the air the game gets the flight time so far, so it reacts at take-off.
+     */
+    private fun detectJump(event: SensorEvent, dt: Float) {
+        val v = event.values
+        val mag = kotlin.math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+        jumpMag = if (jumpMag.isNaN()) mag else jumpMag + (mag - jumpMag) * (dt / (JUMP_SMOOTH_TAU + dt))
+        if (jumpMag < JUMP_FREE_FALL) {
+            if (airborneSince == 0L) airborneSince = event.timestamp
+            val flight = (event.timestamp - airborneSince) / 1e9f
+            if (flight >= JUMP_MIN_FLIGHT) game?.onJump(flight)
+        } else if (jumpMag >= JUMP_LANDED) {
+            airborneSince = 0L
+        }
     }
 
     /**
@@ -810,7 +853,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         val mid = (tiltHigh + tiltLow) / 2
         var level = 0.5f + (v - mid) / range
         if (rhInvert) level = 1f - level
-        game.setFlyLevel(level)
+        game?.setLevel(level)
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -825,9 +868,9 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         if (exercise == Exercise.RUECKENHEBER) graph.markRep()
         logger.event("rep", count.toFloat())
         val nowMs = SystemClock.elapsedRealtime()
-        if (lastRepAt != 0L) game.onRepInterval((nowMs - lastRepAt) / 1000f)
+        if (lastRepAt != 0L) game?.onRepInterval((nowMs - lastRepAt) / 1000f)
         lastRepAt = nowMs
-        if (viewMode == VIEW_GAME) game.jump(jumpStrength())
+        if (viewMode == VIEW_GAME) game?.onRep(jumpStrength())
 
         playRepSound()
         if (viewMode == VIEW_PICTURES && count % 10 == 0) showRandomImage()

@@ -54,7 +54,7 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
   AlarmManager, wird nach Neustart und Update neu gestellt). Android 13+ fragt
   beim ersten Start nach der Erlaubnis für Benachrichtigungen.
 - **Ansicht** (Dropdown): „Zahl", „Bilder" – alle 10 Wiederholungen
-  erscheint ein zufälliges eigenes Bild („Bilder verwalten…" zum Hinzufügen und
+  erscheint ein zufälliges eigenes Bild (Knopf „Bilder verwalten…" darunter zum Hinzufügen und
   Löschen) – oder **„Spiel"**, je Übung ein eigenes:
   - *Kniebeugen – Hürdenlauf:* jede Kniebeuge ein kleiner
     Hopser für die niedrigen Sterne; ein **echter Sprung** (erkannt am freien

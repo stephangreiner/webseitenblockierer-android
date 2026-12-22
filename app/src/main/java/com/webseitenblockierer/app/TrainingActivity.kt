@@ -153,6 +153,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var pieceSpinner: Spinner
     private var pieceKeys: List<String> = emptyList()
     private lateinit var loggingSpinner: Spinner
+    private lateinit var manageImagesButton: Button
+    private lateinit var manageSongsButton: Button
 
     // Active views
     private lateinit var activeRoot: FrameLayout
@@ -329,32 +331,41 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             })
         })
 
-        // View dropdown: number / pictures / game / manage pictures.
+        // View dropdown: number / pictures / game; "Bilder verwalten…" as a
+        // button below it, only while "Bilder" is chosen.
         column.addView(dropdownRow(
             getString(R.string.view_label),
             listOf(getString(R.string.view_number), getString(R.string.view_pictures),
-                getString(R.string.view_game), getString(R.string.images_manage)),
-            viewMode,
-            manageIndex = 3,
-            onManage = { startActivity(Intent(this, ImagesActivity::class.java)) }
+                getString(R.string.view_game)),
+            viewMode
         ) { pos ->
             viewMode = pos
             prefs.edit().putInt(KEY_VIEW, viewMode).apply()
+            renderManageButtons()
         })
+        manageImagesButton = manageButton(getString(R.string.images_manage)) {
+            startActivity(Intent(this, ImagesActivity::class.java))
+        }
+        column.addView(manageImagesButton)
 
-        // Audio dropdown: off / own piano piece / songs / manage songs.
+        // Audio dropdown: off / own piano piece / songs; "Songs verwalten…" as a
+        // button below it, only while "Songs" is chosen.
         column.addView(dropdownRow(
             getString(R.string.sound_label),
             listOf(getString(R.string.sound_off), getString(R.string.sound_piece),
-                getString(R.string.sound_music), getString(R.string.songs_manage)),
-            SOUND_MODES.indexOf(sound),
-            manageIndex = SOUND_MODES.size,
-            onManage = { startActivity(Intent(this, SongsActivity::class.java)) }
+                getString(R.string.sound_music)),
+            SOUND_MODES.indexOf(sound)
         ) { pos ->
             sound = SOUND_MODES[pos]
             prefs.edit().putString(KEY_SOUND, sound).apply()
             renderPieces()
+            renderManageButtons()
         })
+        manageSongsButton = manageButton(getString(R.string.songs_manage)) {
+            startActivity(Intent(this, SongsActivity::class.java))
+        }
+        column.addView(manageSongsButton)
+        renderManageButtons()
 
         // Own piano piece dropdown, only for "Eigenes Klavierstück".
         pieceSpinner = Spinner(this)
@@ -383,16 +394,26 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
-    /**
-     * A labelled dropdown. Choosing [manageIndex] opens a management screen via
-     * [onManage] and keeps the previous choice selected.
-     */
+    /** A small button under a dropdown, aligned with the dropdown. */
+    private fun manageButton(label: String, onClick: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = dp(110) }
+        setOnClickListener { onClick() }
+    }
+
+    private fun renderManageButtons() {
+        manageImagesButton.visibility = if (viewMode == VIEW_PICTURES) View.VISIBLE else View.GONE
+        manageSongsButton.visibility = if (sound == SOUND_MUSIC) View.VISIBLE else View.GONE
+    }
+
+    /** A labelled dropdown. */
     private fun dropdownRow(
         label: String,
         entries: List<String>,
         selected: Int,
-        manageIndex: Int,
-        onManage: () -> Unit,
         onSelect: (Int) -> Unit
     ): View {
         val spinner = Spinner(this)
@@ -401,10 +422,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         spinner.setSelection(current, false)
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                if (pos == manageIndex) {
-                    spinner.setSelection(current, false)
-                    onManage()
-                } else if (pos != current) {
+                if (pos != current) {
                     current = pos
                     onSelect(pos)
                 }

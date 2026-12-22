@@ -54,31 +54,37 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
   AlarmManager, wird nach Neustart und Update neu gestellt). Android 13+ fragt
   beim ersten Start nach der Erlaubnis für Benachrichtigungen.
 - **Ansicht** (Dropdown): „Zahl", „Bilder" – alle 10 Wiederholungen
-  erscheint ein zufälliges eigenes Bild („Bilder verwalten…" zum Hinzufügen und
-  Löschen) – oder **„Spiel"**: Eine Kugel läuft nach rechts und sammelt Sterne.
-  Bei Kniebeugen (und Liegestützen per Antippen) ist jede Wiederholung ein
-  Sprung, eine kräftigere Bewegung springt höher. Bei Rückenhebern steuert die
-  Neigung des Handys direkt die Flughöhe. Rekord pro Übung.
-- **Audio** (Dropdown):
-  - *Kein Ton*
-  - *Eigenes Klavierstück* – jede Wiederholung spielt die nächste Note einer
-    selbst erstellten Melodie. Eigene Melodien entstehen unter „Melodien
-    bearbeiten…" per Mini-Klaviatur oder als Text (z. B. `E4 F#4/8 G4/2`).
-  - *Songs* – fest gespeicherte Musikdateien. Sie laufen, solange
-    Wiederholungen kommen, pausieren nach 5 Sekunden, am Songende kommt
-    zufällig der nächste. „Songs verwalten…"
-    zum Hochladen, Auswählen und Löschen.
-- **Rückenheber**: Die Übung läuft im Querformat. Zum Testen gibt es zwei
-  Schalter: *Empfindlichkeit Normal/Klein* (zählt um die automatisch
-  gemessene Ruhelage, „Klein" für kleine Ausschläge) und *Ansicht Zahl/Kurve*
-  (Live-Kurve des Sensors mit den Zählschwellen und Markierung jeder
-  Wiederholung).
+  erscheint ein zufälliges eigenes Bild (Knopf „Bilder verwalten…" darunter zum Hinzufügen und
+  Löschen) – oder **„Spiel"**, je Übung ein eigenes:
+  - *Kniebeugen – Hürdenlauf:* jede Kniebeuge ein kleiner
+    Hopser für die niedrigen Sterne; ein **echter Sprung** (erkannt am freien
+    Fall des Handys) ist ein großer Sprung über Hürden, je länger in der Luft,
+    desto höher.
+  - *Rückenheber – Tore:* Die Neigung des Handys steuert die Flughöhe; durch
+    abwechselnd hohe und tiefe Tore im eigenen Rhythmus fliegen, Serien geben
+    bis ×5 Punkte. „Spiel: umgekehrt" tauscht oben und unten.
+  - *Liegestütze – Schlange:* Jeder Nasen-Tap bewegt die Schlange einen Schritt
+    zur angetippten Stelle; Futter lässt sie wachsen.
+  - **Klimmzüge – Tonleiter-Gipfel** (vor allem zum Hören): jeder Klimmzug
+    eine Stufe und der nächste Ton einer steigenden Tonleiter; im gewohnten
+    Takt klingt eine Quinte mit (+1 Punkt); nach 8 Stufen Gipfel-Akkord, der
+    nächste Berg einen Ganzton höher.
+  - **Töne** bei Sternen, Toren, Futter (hell) und Hindernissen (dumpf).
+  - **Steigende Schwierigkeit**: alle 30 s eine neue Stufe (bis 5) – schneller,
+    dichtere Hürden, engere Tore, Felsen im Schlangenfeld.
+  - **Lenkrad** (Kniebeugen, Rückenheber): seitlich kippen steuert das Tempo –
+    rechte Seite tiefer = Turbo (Punkte ×2), rechte Seite höher = Bremse.
+  - Rekord pro Übung.
+- **Zählung**: Schmitt-Trigger (Zustand wechselt erst jenseits der oberen bzw.
+  unteren Schwelle, Zittern dazwischen zählt nicht), mindestens 0,3 s zwischen
+  zwei Wiederholungen. Kniebeugen und Klimmzüge messen entlang der echten
+  Senkrechten (Schwerkraftsensor), zählen also auch bei schräg gehaltenem Handy.
+  An aufgezeichneten Runden geprüft (siehe `daten/`).
 - Statistik pro Tag und Monat.
-- **Bewegungen aufzeichnen** (Schalter auf dem Startbildschirm): speichert pro
-  Trainingsrunde alle Sensordaten (Beschleunigung mit/ohne Schwerkraft,
-  Schwerkraft, Gyroskop, Lage im Raum) etwa 50-mal pro Sekunde als CSV, dazu
-  die gezählten Wiederholungen. „Aufzeichnungen teilen" schickt alle als ZIP
-  über das Teilen-Menü – zum Nachjustieren von Zählung und Spiel.
+- **Aufzeichnung** (Dropdown auf dem Startbildschirm: Aus / An / Teilen… /
+  Löschen…): speichert pro Trainingsrunde alle Sensordaten als CSV und teilt sie
+  als ZIP – zum Nachjustieren von Zählung und Spielen. Ausgewertete Aufnahmen
+  liegen in `daten/` (siehe `daten/README.md`).
 
 ## APK herunterladen und installieren
 

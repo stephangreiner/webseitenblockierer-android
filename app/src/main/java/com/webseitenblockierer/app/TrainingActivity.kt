@@ -70,6 +70,32 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         private const val RH_DELTA_SMALL = 0.7f
         private const val RH_SMOOTH_TAU = 0.06f   // s, removes sensor jitter
         private const val RH_BASELINE_TAU = 5f    // s, follows the resting position
+        // Squats/pull-ups: light smoothing against sensor jitter (tuned on recordings).
+        private const val SMOOTH_TAU = 0.04f
+        // Squats/pull-ups count the acceleration along the true vertical (from the
+        // gravity sensor), so holding the phone tilted does not break counting.
+        // Thresholds: g ± delta. Squats ±1.6 tuned on recordings (old fixed axis
+        // 8/12 ≈ ±2 missed shallow squats); pull-ups keep ±2.
+        private const val G = 9.81f
+        private const val SQUAT_DELTA = 1.6f
+        private const val PULLUP_DELTA = 2.0f
+        // Game steering by sideways tilt (gravity across the screen, m/s²):
+        // below the dead zone nothing happens, at "full" it is maximal. Recorded:
+        // squats tilt sideways up to ~3.8 by themselves (jumps), back extensions
+        // up to ~1; deliberate tilting reaches 4–8.
+        private const val STEER_DEAD_SQUAT = 3.5f
+        private const val STEER_FULL_SQUAT = 7f
+        private const val STEER_DEAD_RH = 1.5f
+        private const val STEER_FULL_RH = 4.5f
+        // Back-extension game: tilt range follows the recent movement.
+        private const val TILT_ENVELOPE_TAU = 4f  // s
+        private const val TILT_MIN_RANGE = 0.8f   // m/s² of gravity, ~5°
+        private const val KEY_RH_INVERT = "rueckenheber_spiel_umgekehrt"
+        // Squat game: real jumps, detected as free fall (tuned on recordings).
+        private const val JUMP_SMOOTH_TAU = 0.04f
+        private const val JUMP_FREE_FALL = 3.5f   // m/s²
+        private const val JUMP_LANDED = 6f
+        private const val JUMP_MIN_FLIGHT = 0.12f // s
     }
 
     private lateinit var credit: CreditStore
@@ -94,6 +120,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private var piece = NO_PIECE
     private var rhSmall = false
     private var rhCurve = false
+    private var rhInvert = false
 
     // Session state
     private var active = false
@@ -107,6 +134,15 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     // Range of the counting axis since the last rep: how strong the movement was.
     private var repMin = Float.MAX_VALUE
     private var repMax = -Float.MAX_VALUE
+    private var lastRepAt = 0L
+    // Back-extension game: envelope of the forward/back tilt (gravity z).
+    private var tiltLow = Float.NaN
+    private var tiltHigh = Float.NaN
+    private var lastTiltNanos = 0L
+    private var jumpMag = Float.NaN
+    private val gravity = FloatArray(3)
+    private var hasGravity = false
+    private var airborneSince = 0L
 
     // Setup views
     private lateinit var setupRoot: View
@@ -116,20 +152,23 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var startLabel: TextView
     private lateinit var pieceSpinner: Spinner
     private var pieceKeys: List<String> = emptyList()
-    private lateinit var loggingButton: Button
-    private lateinit var loggingInfo: TextView
+    private lateinit var loggingSpinner: Spinner
+    private lateinit var manageImagesButton: Button
+    private lateinit var manageSongsButton: Button
 
     // Active views
     private lateinit var activeRoot: FrameLayout
     private lateinit var backgroundImage: ImageView
     private lateinit var graph: SensorGraphView
-    private lateinit var game: GameView
+    private lateinit var gameHolder: FrameLayout
+    private var game: GameView? = null
     private lateinit var countText: TextView
     private lateinit var timerText: TextView
     private lateinit var activeCredit: TextView
     private lateinit var rhControls: LinearLayout
     private lateinit var rhSmallButton: Button
     private lateinit var rhCurveButton: Button
+    private lateinit var rhInvertButton: Button
 
     private val timerTick = object : Runnable {
         override fun run() {
@@ -160,6 +199,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         piece = prefs.getString(KEY_PIECE, NO_PIECE) ?: NO_PIECE
         rhSmall = prefs.getBoolean(KEY_RH_SMALL, false)
         rhCurve = prefs.getBoolean(KEY_RH_CURVE, false)
+        rhInvert = prefs.getBoolean(KEY_RH_INVERT, false)
 
         setupRoot = buildSetupView()
         activeRoot = buildActiveView()
@@ -291,32 +331,41 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             })
         })
 
-        // View dropdown: number / pictures / game / manage pictures.
+        // View dropdown: number / pictures / game; "Bilder verwalten…" as a
+        // button below it, only while "Bilder" is chosen.
         column.addView(dropdownRow(
             getString(R.string.view_label),
             listOf(getString(R.string.view_number), getString(R.string.view_pictures),
-                getString(R.string.view_game), getString(R.string.images_manage)),
-            viewMode,
-            manageIndex = 3,
-            onManage = { startActivity(Intent(this, ImagesActivity::class.java)) }
+                getString(R.string.view_game)),
+            viewMode
         ) { pos ->
             viewMode = pos
             prefs.edit().putInt(KEY_VIEW, viewMode).apply()
+            renderManageButtons()
         })
+        manageImagesButton = manageButton(getString(R.string.images_manage)) {
+            startActivity(Intent(this, ImagesActivity::class.java))
+        }
+        column.addView(manageImagesButton)
 
-        // Audio dropdown: off / own piano piece / songs / manage songs.
+        // Audio dropdown: off / own piano piece / songs; "Songs verwalten…" as a
+        // button below it, only while "Songs" is chosen.
         column.addView(dropdownRow(
             getString(R.string.sound_label),
             listOf(getString(R.string.sound_off), getString(R.string.sound_piece),
-                getString(R.string.sound_music), getString(R.string.songs_manage)),
-            SOUND_MODES.indexOf(sound),
-            manageIndex = SOUND_MODES.size,
-            onManage = { startActivity(Intent(this, SongsActivity::class.java)) }
+                getString(R.string.sound_music)),
+            SOUND_MODES.indexOf(sound)
         ) { pos ->
             sound = SOUND_MODES[pos]
             prefs.edit().putString(KEY_SOUND, sound).apply()
             renderPieces()
+            renderManageButtons()
         })
+        manageSongsButton = manageButton(getString(R.string.songs_manage)) {
+            startActivity(Intent(this, SongsActivity::class.java))
+        }
+        column.addView(manageSongsButton)
+        renderManageButtons()
 
         // Own piano piece dropdown, only for "Eigenes Klavierstück".
         pieceSpinner = Spinner(this)
@@ -332,57 +381,11 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             }
         })
 
-        // Movement recordings, for tuning the counting and the game.
-        loggingButton = Button(this).apply {
-            isAllCaps = false
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(20) }
-            setOnClickListener {
-                logging = !logging
-                prefs.edit().putBoolean(KEY_LOGGING, logging).apply()
-                renderLogging()
-            }
-        }
-        column.addView(loggingButton)
-        loggingInfo = TextView(this).apply {
-            setTextColor(Ui.TEXT_DIM)
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(4))
-        }
-        column.addView(loggingInfo)
-        column.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            addView(Button(this@TrainingActivity).apply {
-                text = getString(R.string.log_share)
-                isAllCaps = false
-                setOnClickListener {
-                    val shared = try {
-                        MotionLogger.share(this@TrainingActivity)
-                    } catch (_: Exception) {
-                        false
-                    }
-                    if (!shared) {
-                        Toast.makeText(this@TrainingActivity, R.string.log_none, Toast.LENGTH_SHORT).show()
-                    }
-                }
-            })
-            addView(Button(this@TrainingActivity).apply {
-                text = getString(R.string.log_delete)
-                isAllCaps = false
-                setOnClickListener {
-                    androidx.appcompat.app.AlertDialog.Builder(this@TrainingActivity)
-                        .setMessage(R.string.log_delete_confirm)
-                        .setPositiveButton(R.string.delete) { _, _ ->
-                            MotionLogger.deleteAll(this@TrainingActivity)
-                            renderLogging()
-                        }
-                        .setNegativeButton(R.string.cancel, null)
-                        .show()
-                }
-            })
+        // Movement recordings (for tuning counting and games), tucked into one
+        // dropdown: off / on / share… / delete….
+        loggingSpinner = Spinner(this)
+        column.addView(labeledRow(getString(R.string.log_label), loggingSpinner).apply {
+            setPadding(0, dp(20), 0, dp(6))
         })
 
         return ScrollView(this).apply {
@@ -391,16 +394,26 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
-    /**
-     * A labelled dropdown. Choosing [manageIndex] opens a management screen via
-     * [onManage] and keeps the previous choice selected.
-     */
+    /** A small button under a dropdown, aligned with the dropdown. */
+    private fun manageButton(label: String, onClick: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = dp(110) }
+        setOnClickListener { onClick() }
+    }
+
+    private fun renderManageButtons() {
+        manageImagesButton.visibility = if (viewMode == VIEW_PICTURES) View.VISIBLE else View.GONE
+        manageSongsButton.visibility = if (sound == SOUND_MUSIC) View.VISIBLE else View.GONE
+    }
+
+    /** A labelled dropdown. */
     private fun dropdownRow(
         label: String,
         entries: List<String>,
         selected: Int,
-        manageIndex: Int,
-        onManage: () -> Unit,
         onSelect: (Int) -> Unit
     ): View {
         val spinner = Spinner(this)
@@ -409,10 +422,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         spinner.setSelection(current, false)
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                if (pos == manageIndex) {
-                    spinner.setSelection(current, false)
-                    onManage()
-                } else if (pos != current) {
+                if (pos != current) {
                     current = pos
                     onSelect(pos)
                 }
@@ -496,10 +506,51 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun renderLogging() {
-        loggingButton.text = getString(if (logging) R.string.log_on else R.string.log_off)
-        val files = MotionLogger.files(this)
+        val files = MotionLogger.files(this).size
         val mb = MotionLogger.totalBytes(this) / 1_000_000.0
-        loggingInfo.text = getString(R.string.log_info, files.size, mb)
+        val entries = listOf(
+            getString(R.string.log_off), getString(R.string.log_on),
+            getString(R.string.log_share_entry, files, mb), getString(R.string.log_delete_entry)
+        )
+        val current = if (logging) 1 else 0
+        loggingSpinner.onItemSelectedListener = null
+        loggingSpinner.adapter =
+            ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, entries)
+        loggingSpinner.setSelection(current, false)
+        loggingSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                when (pos) {
+                    0, 1 -> if ((pos == 1) != logging) {
+                        logging = pos == 1
+                        prefs.edit().putBoolean(KEY_LOGGING, logging).apply()
+                    }
+                    2 -> {
+                        loggingSpinner.setSelection(current, false)
+                        val shared = try {
+                            MotionLogger.share(this@TrainingActivity)
+                        } catch (_: Exception) {
+                            false
+                        }
+                        if (!shared) {
+                            Toast.makeText(this@TrainingActivity, R.string.log_none, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    3 -> {
+                        loggingSpinner.setSelection(current, false)
+                        androidx.appcompat.app.AlertDialog.Builder(this@TrainingActivity)
+                            .setMessage(R.string.log_delete_confirm)
+                            .setPositiveButton(R.string.delete) { _, _ ->
+                                MotionLogger.deleteAll(this@TrainingActivity)
+                                renderLogging()
+                            }
+                            .setNegativeButton(R.string.cancel, null)
+                            .show()
+                    }
+                }
+            }
+
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
     }
 
     private fun renderExercise() {
@@ -523,15 +574,23 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         graph = SensorGraphView(this).apply { setBackgroundColor(Ui.BACKGROUND) }
         frame.addView(graph, matchParent())
 
-        game = GameView(this)
-        frame.addView(game, matchParent())
+        gameHolder = FrameLayout(this)
+        frame.addView(gameHolder, matchParent())
 
         countText = TextView(this).apply {
             setTextColor(Color.BLACK)
             gravity = Gravity.CENTER
             setShadowLayer(12f, 0f, 0f, Color.WHITE)
-            // Push-ups: tap anywhere (nose on the screen) to count.
-            setOnClickListener { if (!exercise.usesSensor) countRep() }
+            // Push-ups: tap anywhere (nose on the screen) to count; in the game the
+            // spot of the tap steers the snake.
+            setOnTouchListener { view, e ->
+                if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN && !exercise.usesSensor) {
+                    game?.onTap(e.x, e.y)
+                    countRep()
+                    view.performClick()
+                }
+                true
+            }
         }
         frame.addView(countText, matchParent())
 
@@ -577,8 +636,14 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             prefs.edit().putBoolean(KEY_RH_CURVE, rhCurve).apply()
             renderRhControls()
         }
+        rhInvertButton = smallButton {
+            rhInvert = !rhInvert
+            prefs.edit().putBoolean(KEY_RH_INVERT, rhInvert).apply()
+            renderRhControls()
+        }
         rhControls.addView(rhSmallButton)
         rhControls.addView(rhCurveButton)
+        rhControls.addView(rhInvertButton)
         bottom.addView(rhControls)
 
         activeCredit = TextView(this).apply {
@@ -620,19 +685,41 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         active = true
         count = 0
         startedAt = SystemClock.elapsedRealtime()
-        counter = RepCounter(squatStyle = exercise == Exercise.KNIEBEUGEN) { countRep() }
+        counter = RepCounter(squatStyle = exercise == Exercise.KNIEBEUGEN) { countRep() }.apply {
+            if (exercise != Exercise.RUECKENHEBER) {
+                val delta = if (exercise == Exercise.KNIEBEUGEN) SQUAT_DELTA else PULLUP_DELTA
+                low = G - delta
+                high = G + delta
+            }
+        }
+        hasGravity = false
         pieceNotes = if (sound == SOUND_PIECE) loadPieceNotes() else emptyList()
         smoothed = Float.NaN
         baseline = Float.NaN
         lastSampleNanos = 0L
         repMin = Float.MAX_VALUE
         repMax = -Float.MAX_VALUE
+        lastRepAt = 0L
+        tiltLow = Float.NaN
+        tiltHigh = Float.NaN
+        lastTiltNanos = 0L
+        jumpMag = Float.NaN
+        airborneSince = 0L
         graph.clear()
+        game = null
+        gameHolder.removeAllViews()
         if (viewMode == VIEW_GAME) {
-            game.start(
-                if (exercise == Exercise.RUECKENHEBER) GameView.Mode.FLY else GameView.Mode.JUMP,
-                prefs.getInt(KEY_RECORD + exercise.key, 0)
-            )
+            // Each exercise has its own game.
+            val g = when (exercise) {
+                Exercise.RUECKENHEBER -> FlyGame(this)
+                Exercise.LIEGESTUETZE -> SnakeGame(this)
+                Exercise.KLIMMZUEGE -> ClimbGame(this)
+                else -> JumpGame(this)
+            }
+            gameHolder.removeAllViews()
+            gameHolder.addView(g, matchParent())
+            game = g
+            g.start(prefs.getInt(KEY_RECORD + exercise.key, 0))
         }
         if (logging) logger.start(exercise, sensorManager)
 
@@ -660,9 +747,11 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         sensorManager.unregisterListener(this)
         logger.stop()
         if (viewMode == VIEW_GAME) {
-            game.stop()
-            val key = KEY_RECORD + exercise.key
-            if (game.score > prefs.getInt(key, 0)) prefs.edit().putInt(key, game.score).apply()
+            game?.let { g ->
+                g.stop()
+                val key = KEY_RECORD + exercise.key
+                if (g.score > prefs.getInt(key, 0)) prefs.edit().putInt(key, g.score).apply()
+            }
         }
         handler.removeCallbacks(timerTick)
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -680,9 +769,13 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             if (rhSmall) R.string.rh_sensitivity_small else R.string.rh_sensitivity_normal
         )
         rhCurveButton.text = getString(if (rhCurve) R.string.rh_view_curve else R.string.rh_view_number)
+        rhInvertButton.text = getString(
+            if (rhInvert) R.string.rh_game_inverted else R.string.rh_game_normal
+        )
+        rhInvertButton.visibility = if (viewMode == VIEW_GAME) View.VISIBLE else View.GONE
 
         val gameOn = viewMode == VIEW_GAME
-        game.visibility = if (gameOn) View.VISIBLE else View.GONE
+        gameHolder.visibility = if (gameOn) View.VISIBLE else View.GONE
         graph.visibility = if (rh && rhCurve && !gameOn) View.VISIBLE else View.GONE
         // Curve and game: the count moves small to the top so the view stays free.
         val curve = (rh && rhCurve) || gameOn
@@ -701,6 +794,12 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
                 sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
             }
         }
+        // Gravity: the true vertical for counting, and the tilt for the games.
+        if (exercise.usesSensor && !logging) {
+            sensorManager.getDefaultSensor(Sensor.TYPE_GRAVITY)?.let {
+                sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+            }
+        }
         if (logging) {
             for ((type, _) in MotionLogger.SENSORS) {
                 if (type == Sensor.TYPE_ACCELEROMETER) continue
@@ -714,21 +813,27 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     override fun onSensorChanged(event: SensorEvent) {
         if (!active) return
         logger.sensor(event)
+        if (event.sensor.type == Sensor.TYPE_GRAVITY) {
+            gravity[0] = event.values[0]
+            gravity[1] = event.values[1]
+            gravity[2] = event.values[2]
+            hasGravity = true
+            if (viewMode == VIEW_GAME) {
+                if (exercise == Exercise.RUECKENHEBER) steerByTilt(event)
+                if (exercise == Exercise.RUECKENHEBER || exercise == Exercise.KNIEBEUGEN) steerSideways()
+            }
+            return
+        }
         if (event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
         val axis = exercise.axis ?: return
         val counter = counter ?: return
-        val value = event.values[axis]
+        val value = if (exercise != Exercise.RUECKENHEBER && hasGravity) {
+            verticalAcceleration(event.values)
+        } else {
+            event.values[axis]
+        }
         val now = SystemClock.elapsedRealtime()
 
-        if (exercise != Exercise.RUECKENHEBER) {
-            repMin = minOf(repMin, value)
-            repMax = maxOf(repMax, value)
-            counter.onValue(value, now)
-            return
-        }
-
-        // Back extensions: the phone moves only a little while lying on the belly
-        // and is held at an angle, so count around the measured resting position.
         val dt = if (lastSampleNanos == 0L) 0.02f
         else ((event.timestamp - lastSampleNanos) / 1e9f).coerceIn(0.001f, 0.2f)
         lastSampleNanos = event.timestamp
@@ -736,6 +841,19 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             smoothed = value
             baseline = value
         }
+
+        if (exercise == Exercise.KNIEBEUGEN && viewMode == VIEW_GAME) detectJump(event, dt)
+
+        if (exercise != Exercise.RUECKENHEBER) {
+            smoothed += (value - smoothed) * (dt / (SMOOTH_TAU + dt))
+            repMin = minOf(repMin, smoothed)
+            repMax = maxOf(repMax, smoothed)
+            counter.onValue(smoothed, now)
+            return
+        }
+
+        // Back extensions: the phone moves only a little while lying on the belly
+        // and is held at an angle, so count around the measured resting position.
         smoothed += (value - smoothed) * (dt / (RH_SMOOTH_TAU + dt))
         baseline += (smoothed - baseline) * (dt / (RH_BASELINE_TAU + dt))
 
@@ -745,10 +863,79 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         counter.onValue(smoothed, now)
         if (rhCurve) graph.addSample(smoothed, baseline, counter.low, counter.high)
         logger.event("rh", smoothed, baseline, counter.low, counter.high)
-        if (viewMode == VIEW_GAME) {
-            // Resting position = middle; one threshold distance up or down = top/bottom.
-            game.setFlyLevel(0.5f + (smoothed - baseline) / (2f * delta))
+    }
+
+    /** Acceleration along the true vertical: projection onto the gravity direction. */
+    private fun verticalAcceleration(a: FloatArray): Float {
+        val gx = gravity[0]
+        val gy = gravity[1]
+        val gz = gravity[2]
+        val norm = kotlin.math.sqrt(gx * gx + gy * gy + gz * gz)
+        if (norm < 1f) return a[exercise.axis ?: 2]
+        return (a[0] * gx + a[1] * gy + a[2] * gz) / norm
+    }
+
+    /**
+     * Game "Lenkrad": tilting sideways steers right = turbo, left = brake.
+     * Sideways is the gravity component across the screen: in portrait (squats,
+     * phone flat) that is −x; in landscape (back extensions, x points up or
+     * down) it is y, with the sign of x. Positive = right side lower.
+     */
+    private fun steerSideways() {
+        val (raw, dead, full) = if (exercise == Exercise.RUECKENHEBER) {
+            Triple(gravity[1] * kotlin.math.sign(gravity[0]), STEER_DEAD_RH, STEER_FULL_RH)
+        } else {
+            Triple(-gravity[0], STEER_DEAD_SQUAT, STEER_FULL_SQUAT)
         }
+        val size = kotlin.math.abs(raw)
+        val steer = if (size <= dead) 0f
+        else kotlin.math.sign(raw) * ((size - dead) / (full - dead)).coerceAtMost(1f)
+        game?.setSteer(steer)
+    }
+
+    /**
+     * Squats: a real jump shows as free fall — while the phone is in the air the
+     * accelerometer reads almost nothing. Recorded jumps: 0.23–0.43 s below
+     * 3.5 m/s² (smoothed); normal squats never stay that low for 0.12 s. While in
+     * the air the game gets the flight time so far, so it reacts at take-off.
+     */
+    private fun detectJump(event: SensorEvent, dt: Float) {
+        val v = event.values
+        val mag = kotlin.math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+        jumpMag = if (jumpMag.isNaN()) mag else jumpMag + (mag - jumpMag) * (dt / (JUMP_SMOOTH_TAU + dt))
+        if (jumpMag < JUMP_FREE_FALL) {
+            if (airborneSince == 0L) airborneSince = event.timestamp
+            val flight = (event.timestamp - airborneSince) / 1e9f
+            if (flight >= JUMP_MIN_FLIGHT) game?.onJump(flight)
+        } else if (jumpMag >= JUMP_LANDED) {
+            airborneSince = 0L
+        }
+    }
+
+    /**
+     * Back-extension game: the height follows the forward/back tilt of the phone
+     * (gravity on its z axis). The recordings show the tilt moving smoothly by
+     * ~1–2 m/s² per rep, so the range adapts to the recent movement: the lowest
+     * recent tilt is the bottom, the highest the top.
+     */
+    private fun steerByTilt(event: SensorEvent) {
+        val v = event.values[2]
+        val dt = if (lastTiltNanos == 0L) 0.02f
+        else ((event.timestamp - lastTiltNanos) / 1e9f).coerceIn(0.001f, 0.2f)
+        lastTiltNanos = event.timestamp
+        if (tiltLow.isNaN()) {
+            tiltLow = v - TILT_MIN_RANGE / 2
+            tiltHigh = v + TILT_MIN_RANGE / 2
+        }
+        // Envelope: jumps out to new extremes at once, relaxes back slowly.
+        val k = dt / (TILT_ENVELOPE_TAU + dt)
+        tiltHigh = if (v > tiltHigh) v else tiltHigh + (v - tiltHigh) * k
+        tiltLow = if (v < tiltLow) v else tiltLow + (v - tiltLow) * k
+        val range = maxOf(tiltHigh - tiltLow, TILT_MIN_RANGE)
+        val mid = (tiltHigh + tiltLow) / 2
+        var level = 0.5f + (v - mid) / range
+        if (rhInvert) level = 1f - level
+        game?.setLevel(level)
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -762,9 +949,13 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         ReminderScheduler.cancelNotification(this)
         if (exercise == Exercise.RUECKENHEBER) graph.markRep()
         logger.event("rep", count.toFloat())
-        if (viewMode == VIEW_GAME) game.jump(jumpStrength())
+        val nowMs = SystemClock.elapsedRealtime()
+        if (lastRepAt != 0L) game?.onRepInterval((nowMs - lastRepAt) / 1000f)
+        lastRepAt = nowMs
+        if (viewMode == VIEW_GAME) game?.onRep(jumpStrength())
 
-        playRepSound()
+        // The pull-up game plays its own scale instead of the rep sound.
+        if (game?.ownsRepSound != true) playRepSound()
         if (viewMode == VIEW_PICTURES && count % 10 == 0) showRandomImage()
 
         renderCount()

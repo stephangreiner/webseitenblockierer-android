@@ -1,76 +1,49 @@
 package com.webseitenblockierer.app
 
 /**
- * Port of nur10's accelerometer rep detection.
+ * Rep detection on one sensor value, as a Schmitt trigger: the state only flips
+ * to "high" above [high] and to "low" below [low]; jitter in between changes
+ * nothing.
+ *  - Squats: a flip low → high (standing up) counts the rep.
+ *  - Pull-ups / back extensions: a flip high → low counts.
+ * Reps closer than [MIN_REP_MS] are ignored.
  *
- * The sensor value is sorted into three zones (low < [low], high > [high], mid
- * in between). The thresholds default to nur10's fixed values and can be moved,
- * e.g. around a measured resting position for small movements.
- * Only a fresh entry into low/high — after passing through mid — is an edge,
- * and edges closer than [DEBOUNCE_MS] are ignored.
- *  - Squats: low arms the counter, the next high (standing up) counts the rep.
- *  - Pull-ups / back extensions: high arms the counter, the next low counts.
+ * Tuned on recorded sessions: the old zone/debounce logic lost ~10 % of squats
+ * and almost half of fast back extensions (the opposite edge came within its
+ * 250 ms debounce).
  */
 class RepCounter(
     private val squatStyle: Boolean,
     private val onRep: () -> Unit
 ) {
-    private enum class Zone { LOW, MID, HIGH }
-
     companion object {
         const val LOW = 8f
         const val HIGH = 12f
-        const val DEBOUNCE_MS = 250L
+        const val MIN_REP_MS = 300L
     }
 
     var low = LOW
     var high = HIGH
 
-    private var zone = Zone.MID
-    private var needsMidCrossing = false
-    private var armed = false
-    private var lastEdgeAt = 0L
+    /** -1 = low, 0 = not yet known, 1 = high. */
+    private var state = 0
+    private var lastRepAt = Long.MIN_VALUE / 2
 
     fun onValue(value: Float, now: Long) {
-        val next = when {
-            value < low -> Zone.LOW
-            value > high -> Zone.HIGH
-            else -> Zone.MID
-        }
-        if (next == zone) return
-        zone = next
-
-        if (next == Zone.MID) {
-            needsMidCrossing = false
-            return
-        }
-        if (needsMidCrossing) return
-
-        if (next == Zone.HIGH) high(now) else low(now)
-        needsMidCrossing = true
-    }
-
-    private fun high(now: Long) {
-        if (now - lastEdgeAt <= DEBOUNCE_MS) return
-        lastEdgeAt = now
-        if (squatStyle) {
-            if (armed) {
-                armed = false
-                onRep()
-            }
-        } else {
-            armed = true
+        if (value > high && state != 1) {
+            val wasLow = state == -1
+            state = 1
+            if (squatStyle && wasLow) rep(now)
+        } else if (value < low && state != -1) {
+            val wasHigh = state == 1
+            state = -1
+            if (!squatStyle && wasHigh) rep(now)
         }
     }
 
-    private fun low(now: Long) {
-        if (now - lastEdgeAt <= DEBOUNCE_MS) return
-        lastEdgeAt = now
-        if (squatStyle) {
-            armed = true
-        } else if (armed) {
-            armed = false
-            onRep()
-        }
+    private fun rep(now: Long) {
+        if (now - lastRepAt < MIN_REP_MS) return
+        lastRepAt = now
+        onRep()
     }
 }

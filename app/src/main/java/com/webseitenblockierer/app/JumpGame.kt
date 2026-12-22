@@ -113,14 +113,15 @@ class JumpGame(context: Context) : GameView(context) {
             vy = minOf(vy, 0f)
         }
 
-        val dx = SPEED * dt
+        val dx = SPEED * speedFactor * dt
         stars.forEach { it.x -= dx }
         hurdles.forEach { it.x -= dx }
         stars.removeAll { it.x < -0.1f }
         hurdles.removeAll { it.x < -0.1f }
 
-        nextArcIn -= dt
-        nextHurdleIn -= dt
+        // Turbo brings arcs and hurdles sooner, braking later.
+        nextArcIn -= dt * speedFactor
+        nextHurdleIn -= dt * speedFactor
         val spawnX = aspect + 0.1f
         if (nextHurdleIn <= 0f) {
             // A hurdle with high stars above it, announced ~2 s before it shows;
@@ -140,7 +141,7 @@ class JumpGame(context: Context) : GameView(context) {
         for (s in stars) {
             if (!s.taken && hypot(s.x - px, s.y - py) < BALL_R + STAR_R) {
                 s.taken = true
-                score += 1
+                score += pointsFactor
                 flash()
             }
         }
@@ -152,7 +153,7 @@ class JumpGame(context: Context) : GameView(context) {
                 score = maxOf(0, score - 3)
             } else if (hd.x + HURDLE_W < px - BALL_R) {
                 hd.cleared = true
-                score += 2
+                score += 2 * pointsFactor
                 flash(0.3f)
             }
         }

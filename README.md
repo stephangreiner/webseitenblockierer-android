@@ -65,12 +65,14 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
     bis ×5 Punkte. „Spiel: umgekehrt" tauscht oben und unten.
   - *Liegestütze – Schlange:* Jeder Nasen-Tap bewegt die Schlange einen Schritt
     zur angetippten Stelle; Futter lässt sie wachsen.
+  - **Lenkrad** (Kniebeugen, Rückenheber): seitlich kippen steuert das Tempo –
+    rechte Seite tiefer = Turbo (Punkte ×2), rechte Seite höher = Bremse.
   - Rekord pro Übung.
 - **Zählung**: Schmitt-Trigger (Zustand wechselt erst jenseits der oberen bzw.
   unteren Schwelle, Zittern dazwischen zählt nicht), mindestens 0,3 s zwischen
-  zwei Wiederholungen, bei Kniebeugen/Klimmzügen leicht geglättet. An
-  aufgezeichneten Runden geprüft: Kniebeugen 72 statt 65, schnelle Rückenheber
-  95 statt 52 erkannt.
+  zwei Wiederholungen. Kniebeugen und Klimmzüge messen entlang der echten
+  Senkrechten (Schwerkraftsensor), zählen also auch bei schräg gehaltenem Handy.
+  An aufgezeichneten Runden geprüft (siehe `daten/`).
 - Statistik pro Tag und Monat.
 - **Aufzeichnung** (Dropdown auf dem Startbildschirm: Aus / An / Teilen… /
   Löschen…): speichert pro Trainingsrunde alle Sensordaten als CSV und teilt sie

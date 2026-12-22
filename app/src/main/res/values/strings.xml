@@ -61,6 +61,8 @@
     <string name="log_delete_confirm">Alle Bewegungsaufzeichnungen löschen?</string>
     <string name="log_none">Noch keine Aufzeichnungen.</string>
     <string name="game_jump_hint">Springen!</string>
+    <string name="game_turbo">» Turbo ×2 »</string>
+    <string name="game_brake">« Bremse «</string>
     <string name="game_streak">Serie %1$d · ×%2$d</string>
     <string name="sound_label">Ton</string>
     <string name="sound_off">Kein Ton</string>

@@ -24,6 +24,18 @@ abstract class GameView(context: Context) : View(context) {
     protected var time = 0f
         private set
     protected var flashUntil = 0f
+    // Steering ("Lenkrad", sideways tilt): -1 = brake .. +1 = turbo.
+    private var steerTarget = 0f
+    protected var steer = 0f
+        private set
+
+    /** World speed: 0.5× when braking fully, 1.7× at full turbo. */
+    protected val speedFactor: Float
+        get() = 1f + (if (steer > 0f) 0.7f else 0.5f) * steer
+
+    /** Turbo doubles the points. */
+    protected val pointsFactor: Int get() = if (steer > 0.5f) 2 else 1
+
     /** Typical time between reps, adapted while playing. */
     protected var repInterval = 1.2f
         private set
@@ -39,6 +51,8 @@ abstract class GameView(context: Context) : View(context) {
         time = 0f
         flashUntil = 0f
         repInterval = 1.2f
+        steer = 0f
+        steerTarget = 0f
         running = true
         lastNanos = 0L
         reset()
@@ -63,6 +77,11 @@ abstract class GameView(context: Context) : View(context) {
 
     /** Continuous control 0 (bottom) .. 1 (top), e.g. the tilt. */
     open fun setLevel(level: Float) {}
+
+    /** Sideways tilt, -1 (left: brake) .. +1 (right: turbo); 0 = straight. */
+    fun setSteer(value: Float) {
+        steerTarget = value.coerceIn(-1f, 1f)
+    }
 
     /** A tap at view coordinates. */
     open fun onTap(x: Float, y: Float) {}
@@ -92,6 +111,7 @@ abstract class GameView(context: Context) : View(context) {
             val dt = if (lastNanos == 0L) 0f else ((now - lastNanos) / 1e9f).coerceAtMost(0.05f)
             lastNanos = now
             time += dt
+            steer += (steerTarget - steer) * (dt / (0.25f + dt))
             update(dt, w, h)
         }
         drawGame(canvas, w, h)
@@ -105,6 +125,12 @@ abstract class GameView(context: Context) : View(context) {
             context.getString(R.string.game_record, maxOf(record, score)),
             w / 2f, h * 0.17f + unit * 0.06f, scoreText
         )
+        if (steer > 0.5f || steer < -0.5f) {
+            canvas.drawText(
+                context.getString(if (steer > 0f) R.string.game_turbo else R.string.game_brake),
+                w / 2f, h * 0.17f + unit * 0.11f, scoreText
+            )
+        }
 
         if (running) postInvalidateOnAnimation()
     }

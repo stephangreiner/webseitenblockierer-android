@@ -72,6 +72,21 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         private const val RH_BASELINE_TAU = 5f    // s, follows the resting position
         // Squats/pull-ups: light smoothing against sensor jitter (tuned on recordings).
         private const val SMOOTH_TAU = 0.04f
+        // Squats/pull-ups count the acceleration along the true vertical (from the
+        // gravity sensor), so holding the phone tilted does not break counting.
+        // Thresholds: g ± delta. Squats ±1.6 tuned on recordings (old fixed axis
+        // 8/12 ≈ ±2 missed shallow squats); pull-ups keep ±2.
+        private const val G = 9.81f
+        private const val SQUAT_DELTA = 1.6f
+        private const val PULLUP_DELTA = 2.0f
+        // Game steering by sideways tilt (gravity across the screen, m/s²):
+        // below the dead zone nothing happens, at "full" it is maximal. Recorded:
+        // squats tilt sideways up to ~3.8 by themselves (jumps), back extensions
+        // up to ~1; deliberate tilting reaches 4–8.
+        private const val STEER_DEAD_SQUAT = 3.5f
+        private const val STEER_FULL_SQUAT = 7f
+        private const val STEER_DEAD_RH = 1.5f
+        private const val STEER_FULL_RH = 4.5f
         // Back-extension game: tilt range follows the recent movement.
         private const val TILT_ENVELOPE_TAU = 4f  // s
         private const val TILT_MIN_RANGE = 0.8f   // m/s² of gravity, ~5°
@@ -125,6 +140,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private var tiltHigh = Float.NaN
     private var lastTiltNanos = 0L
     private var jumpMag = Float.NaN
+    private val gravity = FloatArray(3)
+    private var hasGravity = false
     private var airborneSince = 0L
 
     // Setup views
@@ -650,7 +667,14 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         active = true
         count = 0
         startedAt = SystemClock.elapsedRealtime()
-        counter = RepCounter(squatStyle = exercise == Exercise.KNIEBEUGEN) { countRep() }
+        counter = RepCounter(squatStyle = exercise == Exercise.KNIEBEUGEN) { countRep() }.apply {
+            if (exercise != Exercise.RUECKENHEBER) {
+                val delta = if (exercise == Exercise.KNIEBEUGEN) SQUAT_DELTA else PULLUP_DELTA
+                low = G - delta
+                high = G + delta
+            }
+        }
+        hasGravity = false
         pieceNotes = if (sound == SOUND_PIECE) loadPieceNotes() else emptyList()
         smoothed = Float.NaN
         baseline = Float.NaN
@@ -751,8 +775,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
                 sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
             }
         }
-        // Back-extension game: the forward/back tilt steers the height.
-        if (exercise == Exercise.RUECKENHEBER && viewMode == VIEW_GAME && !logging) {
+        // Gravity: the true vertical for counting, and the tilt for the games.
+        if (exercise.usesSensor && !logging) {
             sensorManager.getDefaultSensor(Sensor.TYPE_GRAVITY)?.let {
                 sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
             }
@@ -771,13 +795,24 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         if (!active) return
         logger.sensor(event)
         if (event.sensor.type == Sensor.TYPE_GRAVITY) {
-            if (exercise == Exercise.RUECKENHEBER && viewMode == VIEW_GAME) steerByTilt(event)
+            gravity[0] = event.values[0]
+            gravity[1] = event.values[1]
+            gravity[2] = event.values[2]
+            hasGravity = true
+            if (viewMode == VIEW_GAME) {
+                if (exercise == Exercise.RUECKENHEBER) steerByTilt(event)
+                if (exercise == Exercise.RUECKENHEBER || exercise == Exercise.KNIEBEUGEN) steerSideways()
+            }
             return
         }
         if (event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
         val axis = exercise.axis ?: return
         val counter = counter ?: return
-        val value = event.values[axis]
+        val value = if (exercise != Exercise.RUECKENHEBER && hasGravity) {
+            verticalAcceleration(event.values)
+        } else {
+            event.values[axis]
+        }
         val now = SystemClock.elapsedRealtime()
 
         val dt = if (lastSampleNanos == 0L) 0.02f
@@ -809,6 +844,34 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         counter.onValue(smoothed, now)
         if (rhCurve) graph.addSample(smoothed, baseline, counter.low, counter.high)
         logger.event("rh", smoothed, baseline, counter.low, counter.high)
+    }
+
+    /** Acceleration along the true vertical: projection onto the gravity direction. */
+    private fun verticalAcceleration(a: FloatArray): Float {
+        val gx = gravity[0]
+        val gy = gravity[1]
+        val gz = gravity[2]
+        val norm = kotlin.math.sqrt(gx * gx + gy * gy + gz * gz)
+        if (norm < 1f) return a[exercise.axis ?: 2]
+        return (a[0] * gx + a[1] * gy + a[2] * gz) / norm
+    }
+
+    /**
+     * Game "Lenkrad": tilting sideways steers right = turbo, left = brake.
+     * Sideways is the gravity component across the screen: in portrait (squats,
+     * phone flat) that is −x; in landscape (back extensions, x points up or
+     * down) it is y, with the sign of x. Positive = right side lower.
+     */
+    private fun steerSideways() {
+        val (raw, dead, full) = if (exercise == Exercise.RUECKENHEBER) {
+            Triple(gravity[1] * kotlin.math.sign(gravity[0]), STEER_DEAD_RH, STEER_FULL_RH)
+        } else {
+            Triple(-gravity[0], STEER_DEAD_SQUAT, STEER_FULL_SQUAT)
+        }
+        val size = kotlin.math.abs(raw)
+        val steer = if (size <= dead) 0f
+        else kotlin.math.sign(raw) * ((size - dead) / (full - dead)).coerceAtMost(1f)
+        game?.setSteer(steer)
     }
 
     /**

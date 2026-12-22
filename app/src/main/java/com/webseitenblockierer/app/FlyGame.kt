@@ -72,9 +72,9 @@ class FlyGame(context: Context) : GameView(context) {
         val aspect = w / h
         level += (target - level) * (dt / (EASE + dt))
 
-        gates.forEach { it.x -= SPEED * dt }
+        gates.forEach { it.x -= SPEED * speedFactor * dt }
         gates.removeAll { it.x < -0.1f }
-        nextGateIn -= dt
+        nextGateIn -= dt * speedFactor
         if (nextGateIn <= 0f) {
             val center = if (nextHigh) 0.78f else 0.22f
             gates.add(Gate(aspect + 0.05f, center))
@@ -96,7 +96,7 @@ class FlyGame(context: Context) : GameView(context) {
             } else if (g.x + GATE_W < px - RADIUS) {
                 g.done = true
                 streak += 1
-                score += minOf(1 + streak / 5, 5)
+                score += minOf(1 + streak / 5, 5) * pointsFactor
                 flash()
             }
         }

@@ -10,8 +10,9 @@ Prüfen, was die aktuelle Logik aus allen Aufnahmen macht:
 python3 daten/werkzeuge/auswerten.py daten/bewegungen/*.csv
 ```
 
-Das Skript enthält die Konstanten der App (Schwellen, Glättung, Sprungerkennung)
-und muss bei Änderungen in `TrainingActivity.kt` / `RepCounter.kt` mitgezogen
+Das Skript enthält die Konstanten der App (Schwellen, Glättung, Sprungerkennung,
+Lenkrad) und übernimmt die Rückenheber-Empfindlichkeit aus der Aufnahme. Es
+muss bei Änderungen in `TrainingActivity.kt` / `RepCounter.kt` mitgezogen
 werden.
 
 ## Dateiformat
@@ -38,6 +39,8 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `2026-12-22_08-50-30_rueckenheber.csv` | Rückenheber | 84 s | 52 | ~97 | Querformat, ~0,75 s pro Wiederholung. 44–66 s heftige Bewegungen, alte Zählung erkannte dort nichts. |
 | `2026-12-22_08-53-08_liegestuetze.csv` | Liegestütze | 68 s | 71 (Taps) | 71 | Handy liegt am Boden, Tap alle ~0,65 s. Sensoren zeigen die Taps nicht (Ausschlag 0,018 bei Rauschen 0,013). |
 | `2026-12-22_15-12-14_rueckenheber.csv` | Rückenheber-Haltung, **nur Steuerbewegungen** | 70 s | 6 (Fehlzählungen durch Kippen) | – | Ruhig 0–6 s; seitlich kippen 6–10 s (Schwerkraft y −7, „rechte Hand hoch“) und 11–14 s (+6,5, links); vor/zurück 16–19 s (z +6) und 20–25 s (z −4,3); leichtes Drehen ~29–33 s; Wiederholung seitlich 39–45 s (y −5,5) und 49–55 s (y +6); 57–60 s z +4. Jede Bewegung ~1×, langsam (1–2 s), gehalten 2–4 s. |
+| `2026-12-22_15-16-39_kniebeugen.csv` | Kniebeugen **mit Kippen** | 35 s | 12 | ~25–30 (flach) | Handy flach, Kniebeugen laufen weiter, dabei 4,5–8 s seitlich (Schwerkraft x +7,5, rechte Hand hoch), 9–12 s vor/zurück (y +6,5), 13–15 s (y −4), 16–21 s seitlich andere Seite (x −8,5), 30–34 s seitlich (x +7). Die feste z-Achse zählt im gekippten Zustand kaum (9), entlang der Senkrechten 20. |
+| `2026-12-22_15-17-20_rueckenheber.csv` | Rückenheber **mit Kippen**, Empfindlichkeit „Klein“ | 47 s | 21 | ~23 | Handy anders herum im Querformat (Schwerkraft x −9,8). 0–4 s Aufnehmen, 4–10 s Kippen in Ruhe, ab 14 s Übung, dabei seitlich 17–21 s (y −4,3), 22–25 s (+3,8), 34–37 s (−5,5); Wiederholungen werden währenddessen weiter gezählt. |
 | `2026-12-22_09-03-43_kniebeugen.csv` | Kniebeugen | 82 s | 56 | ~70 | 4–22 s und 34–47 s **Sprungkniebeugen** (16 Sprünge), sonst normal. 59–67 s Pause. |
 
 ## Erkenntnisse
@@ -65,4 +68,16 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
   Achse wie die Übung (dort 0…3), ist nur durch die Größe (bis +6 / −4,3)
   unterscheidbar. Drehen (Azimut) ist schwach und durch den ±180°-Sprung
   unzuverlässig.
-- **Steuerbewegungen Kniebeugen** sind noch nicht bewusst aufgenommen.
+- **Steuerbewegungen Kniebeugen:** Seitlich (Schwerkraft x) bei bewusstem Kippen
+  ±7,5…8,5 (45–60°), normale Kniebeugen −2,2…+3,8 (auch mit Sprüngen) →
+  Totzone 3,5, voll bei 7. Vor/zurück (y) liegt schon normal bei 0…4,6 und ist
+  ungeeignet.
+- **Zählen bei gekipptem Handy:** Die feste Achse (z) versagt, sobald das Handy
+  schräg ist. Seit 1.8 zählen Kniebeugen und Klimmzüge die Beschleunigung
+  entlang der echten Senkrechten (Projektion auf die Schwerkraftrichtung),
+  Schwellen g ± 1,6 (Kniebeugen) bzw. ± 2,0 (Klimmzüge). Normale Runden: 75 / 73,
+  gekippte Runde 20 statt 9.
+- **Lenkrad im Spiel (1.8):** seitliches Kippen = Tempo. Rechte Seite tiefer =
+  Turbo (Punkte ×2), rechte Seite höher („rechte Hand hoch“) = Bremse.
+  Rückenheber: Schwerkraft y × Vorzeichen von x, Totzone 1,5, voll bei 4,5.
+  Bei normalen Übungen löst es in den Aufnahmen höchstens 0,1 s aus.

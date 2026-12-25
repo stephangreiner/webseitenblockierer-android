@@ -75,6 +75,10 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 - **Ziel für Klimmzüge (Nutzerwunsch):** Handy in der **rechten Hosentasche**,
   zwischen den Klimmzügen jeweils eine kurze Pause. Darauf soll die Zählung
   der nächsten Version ausgelegt werden.
+  Außerdem: **bei Klimmzügen (nur dort) bei ausgeschaltetem Bildschirm
+  weiterzählen.** Bisher kommen dann kaum Sensordaten an (Aufnahmen 12-34 und
+  12-44). Technisch: Zählung in einen Vordergrunddienst mit Benachrichtigung
+  und Partial-Wake-Lock verlegen.
 - **Klimmzüge in der Hosentasche (25.12., noch nicht ausgewertet):** Ablauf
   jeweils: Start in der App → Handy einstecken (die App zählt dabei schon
   hörbar mit) → kurze Pause → Klimmzüge. Ein Teil der Überzählung stammt also

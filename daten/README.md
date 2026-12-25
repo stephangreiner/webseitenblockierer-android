@@ -74,6 +74,37 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
   ~1–2 m/s² (~6–10°). Mit mitlaufendem Bereich (Hüllkurve, τ = 4 s) ergibt das
   eine gut steuerbare Höhe 0…1 → Flugspiel „Tore“. Welche Richtung „oben“ ist,
   ist noch nicht bestätigt (Schalter „Spiel: umgekehrt“).
+- **Sichtung 25.12. (alle Aufnahmen ab 12-19):**
+  - *Klimmzüge in der Tasche:* Bei ausgeschaltetem Bildschirm kommen nur ~5
+    statt ~50 Messwerte/s an (12-34, 12-44) → keine Zählung möglich ohne
+    Vordergrunddienst. Mit Bildschirm an sind die Klimmzüge selbst gut sichtbar
+    (Senkrechte und Schwerkraft z, der Oberschenkel kippt bei jedem Zug um
+    ~±5 m/s²) und werden fast richtig gezählt. Die Überzählung kommt vom
+    Einstecken (erste 5–10 s) und Herausnehmen (letzte 5–10 s): Gyroskop dann
+    3–8 rad/s, beim Klimmzug selbst < 3. Simulation „erst zählen, wenn das
+    Handy 1,5 s ruhig ist (Gyro < 0,5); beim ersten Ruck > 4,5 rad/s aufhören
+    und die Zählungen der letzten 1,5 s streichen“: 14-23 32 → 12 (Nutzer
+    10–11), 12-58 13 → 5 und 13-00 13 → 5 (Nutzer 3–7), 12-49 23 → 8.
+  - *Drehsprünge:* Drehrate um die Senkrechte (Gyro projiziert auf die
+    Schwerkraft) zeigt jede Drehung klar: 90° gemessen 71–104°, 180° gemessen
+    156–194°, Dauer ~0,9–1,3 s. Vorzeichen trennt die Richtung (+ = gegen den
+    Uhrzeigersinn laut Aufnahme 13-40; in 14-33 sind die ersten 5 ebenfalls +,
+    die letzten 2 −). Drehsprünge werden von der Freifall-Erkennung oft nicht
+    erfasst (14-33: 7 Drehungen, 3 Sprünge) → Drehung als eigenes Ereignis
+    erkennen. Armwechsel beim Wadenwippen erzeugen ebenfalls ±60–130°.
+  - *Kniebeugen senkrecht gehalten* (12-46 ab 35 s): Zählung entlang der
+    Senkrechten funktioniert genauso wie flach.
+  - *Wadenwippen* (13-40 ab 60 s): gleichmäßig ~2,5 Hz; Ausschlag der
+    Senkrechten ±3–5 m/s² mit ausgestrecktem Arm, ±12 an der Brust → nach Zeit
+    statt Wiederholungen messen (Dauer mit periodischem Wippen).
+  - *Liegestütze* (12-21): Abstände 1,3 s (1. Satz) → 1,1 s → 1,0 s; das Spiel
+    treibt das Tempo hoch (Nutzer: unsauber).
+  - *Rückenheber:* Lenkrad-Drehung in der Bildschirmebene = Schwerkraft y,
+    gehaltene Stellungen ±5,5…8,5 gut haltbar (12-42, 3–26 s). In 12-36 (3–26 s)
+    und 12-42 (26–62 s) sind regelmäßige kleine Neigungsschwankungen zu sehen,
+    die kaum gezählt wurden (4 bzw. 1); offen, ob das echte Rückenheber waren.
+    Zählen über die Neigung (Schwerkraft z, mitlaufende Schwellen) brachte in
+    08-50 nur 61–73 statt 95 → bisherige Zählung bleibt.
 - **Ziel für Klimmzüge (Nutzerwunsch):** Handy in der **rechten Hosentasche**,
   zwischen den Klimmzügen jeweils eine kurze Pause. Darauf soll die Zählung
   der nächsten Version ausgelegt werden.

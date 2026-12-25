@@ -44,9 +44,6 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `2026-12-22_09-03-43_kniebeugen.csv` | Kniebeugen | 82 s | 56 | ~70 | 4–22 s und 34–47 s **Sprungkniebeugen** (16 Sprünge), sonst normal. 59–67 s Pause. |
 | `2026-12-25_12-19-46_kniebeugen.csv` | Kniebeugen (v1.9, Spiel) | 70 s | 72 | – | Noch nicht ausgewertet. Nutzer: Timing im Hürdenlauf nicht intuitiv; Handy teils federnd gehalten. |
 | `2026-12-25_12-21-13_liegestuetze.csv` | Liegestütze (Schlange) | 118 s | 51 | – | Noch nicht ausgewertet. Nutzer: Spiel verleitet zu schnellen, unsauberen Liegestützen. |
-<!-- Hinweis Klimmzüge in der Hosentasche (25.12.): Ablauf jeweils Start in der
-App → Handy in die Tasche stecken (dabei zählt die App schon hörbar mit) →
-kurze Pause → Klimmzüge. Ein Teil der Überzählung stammt also vom Einstecken. -->
 | `2026-12-25_12-34-42_klimmzuege.csv` | Klimmzüge, Handy in der Hosentasche | 65 s | 3 | – | Noch nicht ausgewertet. Lage in der Tasche nur ungefähr senkrecht, Bildschirm meist zum Bein. |
 | `2026-12-25_12-36-25_rueckenheber.csv` | Rückenheber, Steuerversuche | 57 s | 4 | – | Noch nicht ausgewertet. Nutzer: Lenkrad-Drehung (Bildschirm-Ebene) probiert, dazu verschiedene Schrägstellungen. |
 | `2026-12-25_12-42-46_rueckenheber.csv` | Rückenheber, Steuerversuche | 66 s | 1 | – | Noch nicht ausgewertet (siehe oben). |
@@ -73,6 +70,10 @@ kurze Pause → Klimmzüge. Ein Teil der Überzählung stammt also vom Einstecke
   ~1–2 m/s² (~6–10°). Mit mitlaufendem Bereich (Hüllkurve, τ = 4 s) ergibt das
   eine gut steuerbare Höhe 0…1 → Flugspiel „Tore“. Welche Richtung „oben“ ist,
   ist noch nicht bestätigt (Schalter „Spiel: umgekehrt“).
+- **Klimmzüge in der Hosentasche (25.12., noch nicht ausgewertet):** Ablauf
+  jeweils: Start in der App → Handy einstecken (die App zählt dabei schon
+  hörbar mit) → kurze Pause → Klimmzüge. Ein Teil der Überzählung stammt also
+  vom Einstecken. Bei ausgeschaltetem Bildschirm kamen kaum Sensordaten an.
 - **Steuerbewegungen Rückenheber:** Seitliches Kippen (Schwerkraft y) ist sauber
   von der Übung getrennt: während echter Rückenheber bleibt y zwischen −1,0 und
   +0,5 (1.–99. Perzentil), bewusstes Kippen erreicht ±5,5…7 (~35–45°). Schwelle

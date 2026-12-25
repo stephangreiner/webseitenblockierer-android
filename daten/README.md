@@ -55,6 +55,7 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `2026-12-25_14-23-56_klimmzuege.csv` | Klimmzüge, rechte Hosentasche, jeweils kurze Pause zwischen den Klimmzügen | 74 s | 32 | 10–11 (Nutzer) | Noch nicht ausgewertet. App zählt etwa dreifach. |
 | `2026-12-25_13-40-07_kniebeugen.csv` | Teil 1: Kniebeugen mit Sprüngen, bei jedem Sprung 90° gegen den Uhrzeigersinn gedreht (Handy flach). Teil 2: keine Kniebeugen, Handy ausgestreckt vor sich, leichtes Wippen aus den Waden (Seilspringen, Wadentraining) | 97 s | 127 | – | Noch nicht ausgewertet. Ideen: Drehung beim Sprung als Spielsteuerung; Wadenwippen als mögliche neue Übung. Die 127 umfassen beide Teile. Wippen nacheinander mit Handy: Arm ausgestreckt vorn → ausgestreckt rechts → ausgestreckt links → an der Brust. Nutzer: Zählen beim Wippen wenig sinnvoll (kein klares „sauberes Wippen“, der Arm gleicht die Schwingung aus); ausgestreckt ist anstrengender. |
 | `2026-12-25_14-33-55_kniebeugen.csv` | Kniebeugen mit Sprüngen und **180°-Drehungen**: zuerst im Uhrzeigersinn, dann 1–2 gegen den Uhrzeigersinn (Handy flach) | 56 s | 49 | – | Noch nicht ausgewertet. Ergänzt die 90°-Aufnahme 13-40 (Drehung als Spielsteuerung). |
+| `2026-12-25_14-37-21_kniebeugen.csv` | Kniebeugen, drei Teile: (1) tiefes Wippen ganz unten (gute Ausgangslage vor Sprüngen; sonst geht der Nutzer meist nicht so tief), (2) etwa ein 180°-Sprung, (3) Sprünge mit jeweils einem Wipper dazwischen (guter Rhythmus) | 52 s | 52 | – | Noch nicht ausgewertet. |
 
 ## Erkenntnisse
 

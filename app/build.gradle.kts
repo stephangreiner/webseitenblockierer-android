@@ -1,7 +1,15 @@
+import java.security.KeyStore
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// Fester Signaturschlüssel (siehe signatur/ANLEITUNG.md). Der Build auf GitHub
+// legt ihn aus den Repository-Secrets ab und nennt Pfad und Passwort über diese
+// Umgebungsvariablen. Fehlen sie, gilt der übliche Debug-Schlüssel.
+val signingFile = System.getenv("SIGNING_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }?.let { File(it) }
+val signingPassword: String? = System.getenv("SIGNING_PASSWORD")?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.webseitenblockierer.app"
@@ -11,11 +19,31 @@ android {
         applicationId = "com.webseitenblockierer.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 11
-        versionName = "2.0"
+        versionCode = 12
+        versionName = "2.0.1"
+    }
+
+    signingConfigs {
+        if (signingFile != null && signingPassword != null) {
+            create("fest") {
+                storeFile = signingFile
+                storeType = "PKCS12"
+                storePassword = signingPassword
+                keyPassword = signingPassword
+                // Windows vergibt den Namen des Eintrags selbst, daher auslesen.
+                keyAlias = KeyStore.getInstance("PKCS12").run {
+                    signingFile.inputStream().use { load(it, signingPassword.toCharArray()) }
+                    aliases().toList().first { isKeyEntry(it) }
+                }
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            // Veröffentlicht wird die Debug-APK, deshalb bekommt sie den festen Schlüssel.
+            signingConfigs.findByName("fest")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

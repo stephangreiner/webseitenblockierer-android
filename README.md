@@ -117,6 +117,13 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
    - **Über anderen Apps anzeigen erlauben** → für die App aktivieren.
 5. Füge gesperrte Seiten hinzu (z. B. `youtube.com`).
 
+### Updates
+
+Ab Version 2.0.1 sind alle APKs mit demselben Schlüssel signiert: Eine neue
+Version lässt sich einfach über die alte installieren, Guthaben und Einstellungen
+bleiben erhalten. Nur beim Wechsel von einer älteren Version muss die App einmal
+deinstalliert werden. Einrichtung des Schlüssels: `signatur/ANLEITUNG.md`.
+
 ## Selbst bauen
 
 Voraussetzung: Android SDK (Platform 34, Build-Tools 34.0.0), JDK 17.

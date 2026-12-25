@@ -47,8 +47,40 @@ jobs:
       - name: Install SDK packages
         run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
+      # Fester Signaturschlüssel aus den Repository-Secrets, siehe
+      # signatur/ANLEITUNG.md. Ohne ihn wird nichts veröffentlicht, weil sich die
+      # APK sonst nicht über die installierte App installieren ließe.
+      - name: Signaturschlüssel bereitstellen
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_KEYSTORE_BASE64" ] || [ -z "$SIGNING_PASSWORD" ]; then
+            if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+              echo "::warning::Signatur-Secrets fehlen: Diese Test-APK bekommt einen Wegwerf-Schlüssel."
+              exit 0
+            fi
+            echo "::error::Signatur-Secrets fehlen, siehe signatur/ANLEITUNG.md. Es wurde nichts veröffentlicht."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$RUNNER_TEMP/signatur.p12"
+          echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/signatur.p12" >> "$GITHUB_ENV"
+
       - name: Build debug APK
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: ./gradlew assembleDebug --no-daemon
+
+      - name: Signaturschlüssel löschen
+        if: always()
+        run: rm -f "$RUNNER_TEMP/signatur.p12"
+
+      # Der Fingerabdruck ist öffentlich und muss bei jedem Build gleich bleiben.
+      - name: Fingerabdruck der Signatur anzeigen
+        run: |
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs \
+            app/build/outputs/apk/debug/app-debug.apk | grep 'SHA-256' | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK as build artifact
         uses: actions/upload-artifact@v4

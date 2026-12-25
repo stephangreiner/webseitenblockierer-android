@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
@@ -91,11 +92,14 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         private const val TILT_ENVELOPE_TAU = 4f  // s
         private const val TILT_MIN_RANGE = 0.8f   // m/s² of gravity, ~5°
         private const val KEY_RH_INVERT = "rueckenheber_spiel_umgekehrt"
-        // Squat game: real jumps, detected as free fall (tuned on recordings).
+        // Squat game: real jumps, detected as free fall along the vertical (tuned
+        // on recordings). Along the vertical and not the total, because in a turn
+        // jump the rotation itself presses on the sensor.
         private const val JUMP_SMOOTH_TAU = 0.04f
-        private const val JUMP_FREE_FALL = 3.5f   // m/s²
+        private const val JUMP_FREE_FALL = 1.0f   // m/s²
         private const val JUMP_LANDED = 6f
         private const val JUMP_MIN_FLIGHT = 0.12f // s
+        private const val JUMP_PAUSE = 0.5f       // s, the bounce after landing is no jump
         // Squat game: turn jumps, from the rotation about the vertical (gyroscope
         // projected on gravity). Recorded: 90° turns measure 71–104°, 180° turns
         // 156–194°, ~1 s long, peak > 3 rad/s.
@@ -167,6 +171,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private val gravity = FloatArray(3)
     private var hasGravity = false
     private var airborneSince = 0L
+    private var lastFlightNanos = 0L
+    private var inFlight = false
     // Turn jumps (squat game)
     private var lastGyroNanos = 0L
     private var yawSmoothed = 0f
@@ -302,6 +308,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         TrainingService.stop(this)
+        screenOffInPocket(false)
         photos?.close()
         logger.stop()
         music.release()
@@ -717,7 +724,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             gravity = Gravity.CENTER
             setShadowLayer(12f, 0f, 0f, Color.WHITE)
             // Push-ups: tap anywhere (nose on the screen) to count; in the game the
-            // spot of the tap steers the snake.
+            // spot of the tap catches the firefly.
             setOnTouchListener { view, e ->
                 if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN && !exercise.usesSensor) {
                     game?.onTap(e.x, e.y)
@@ -852,6 +859,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         lastTiltNanos = 0L
         jumpMag = Float.NaN
         airborneSince = 0L
+        lastFlightNanos = 0L
+        inFlight = false
         lastGyroNanos = 0L
         yawSmoothed = 0f
         turnAngle = 0f
@@ -879,7 +888,10 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             g.start(prefs.getInt(KEY_RECORD + exercise.key, 0))
         }
         if (logging) logger.start(exercise, sensorManager)
-        if (exercise == Exercise.KLIMMZUEGE) TrainingService.start(this, notificationText())
+        if (exercise == Exercise.KLIMMZUEGE) {
+            TrainingService.start(this, notificationText())
+            screenOffInPocket(true)
+        }
         if (exercise == Exercise.LIEGESTUETZE && photosOn && cameraAllowed()) {
             photos = PushupPhotos(this).also { it.open() }
         }
@@ -905,12 +917,34 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         handler.post(timerTick)
     }
 
+    private var pocketLock: PowerManager.WakeLock? = null
+
+    /**
+     * Pull-ups: like in a phone call, the screen goes dark while something is
+     * right in front of it, so the trouser pocket cannot press any button; taken
+     * out, it is back at once.
+     */
+    private fun screenOffInPocket(on: Boolean) {
+        if (!on) {
+            pocketLock?.let { if (it.isHeld) it.release() }
+            pocketLock = null
+            return
+        }
+        val type = PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK
+        val power = getSystemService(PowerManager::class.java) ?: return
+        if (pocketLock != null || !power.isWakeLockLevelSupported(type)) return
+        pocketLock = power.newWakeLock(type, "webseitenblockierer:tasche").apply {
+            acquire(60 * 60 * 1000L)
+        }
+    }
+
     private fun stopSession() {
         active = false
         counter = null
         sensorManager.unregisterListener(this)
         logger.stop()
         TrainingService.stop(this)
+        screenOffInPocket(false)
         photos?.close()
         photos = null
         if (viewMode == VIEW_GAME) {
@@ -1031,7 +1065,9 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         } else {
             event.values[axis]
         }
-        val now = SystemClock.elapsedRealtime()
+        // The time of the measurement, not of its arrival: with the screen off the
+        // phone may deliver several at once, which would look like one instant.
+        val now = event.timestamp / 1_000_000L
 
         val dt = if (lastSampleNanos == 0L) 0.02f
         else ((event.timestamp - lastSampleNanos) / 1e9f).coerceIn(0.001f, 0.2f)
@@ -1041,7 +1077,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             baseline = value
         }
 
-        if (exercise == Exercise.KNIEBEUGEN && viewMode == VIEW_GAME) detectJump(event, dt)
+        if (exercise == Exercise.KNIEBEUGEN && viewMode == VIEW_GAME) detectJump(event.timestamp, value, dt)
 
         if (exercise != Exercise.RUECKENHEBER) {
             smoothed += (value - smoothed) * (dt / (SMOOTH_TAU + dt))
@@ -1143,7 +1179,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
                 pocketArmed = true
                 logger.event("bereit")
                 synth.playMidi(67, 0.3f, 0.6f)
-                handler.postDelayed({ synth.playMidi(72, 0.45f, 0.6f) }, 140)
+                synth.playMidi(72, 0.5f, 0.6f, delaySeconds = 0.15f)
                 updateStatus()
             }
         } else {
@@ -1226,21 +1262,25 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     }
 
     /**
-     * Squats: a real jump shows as free fall — while the phone is in the air the
-     * accelerometer reads almost nothing. Recorded jumps: 0.23–0.43 s below
-     * 3.5 m/s² (smoothed); normal squats never stay that low for 0.12 s. While in
-     * the air the game gets the flight time so far, so it reacts at take-off.
+     * Squats: a real jump shows as free fall — in the air the acceleration along
+     * the vertical is almost nothing or even negative. Recorded jumps, with and
+     * without a turn, stay below 1 m/s² for 0.2–0.6 s. While in the air the
+     * game gets the flight time so far, so it reacts at take-off.
      */
-    private fun detectJump(event: SensorEvent, dt: Float) {
-        val v = event.values
-        val mag = kotlin.math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
-        jumpMag = if (jumpMag.isNaN()) mag else jumpMag + (mag - jumpMag) * (dt / (JUMP_SMOOTH_TAU + dt))
+    private fun detectJump(nanos: Long, vertical: Float, dt: Float) {
+        jumpMag = if (jumpMag.isNaN()) vertical
+        else jumpMag + (vertical - jumpMag) * (dt / (JUMP_SMOOTH_TAU + dt))
         if (jumpMag < JUMP_FREE_FALL) {
-            if (airborneSince == 0L) airborneSince = event.timestamp
-            val flight = (event.timestamp - airborneSince) / 1e9f
-            if (flight >= JUMP_MIN_FLIGHT) game?.onJump(flight)
+            if (airborneSince == 0L) airborneSince = nanos
+            val flight = (nanos - airborneSince) / 1e9f
+            if (flight < JUMP_MIN_FLIGHT) return
+            if (!inFlight && lastFlightNanos != 0L && nanos - lastFlightNanos < JUMP_PAUSE * 1e9f) return
+            inFlight = true
+            lastFlightNanos = nanos
+            game?.onJump(flight)
         } else if (jumpMag >= JUMP_LANDED) {
             airborneSince = 0L
+            inFlight = false
         }
     }
 

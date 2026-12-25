@@ -49,6 +49,10 @@ class OverlayManager(private val context: Context) {
     private var countdownTick: Runnable? = null
 
     val isShowing: Boolean get() = overlayView != null
+    val isCountingDown: Boolean get() = countdownView != null
+
+    /** The free window for this host has just run out. */
+    var onExpired: ((String) -> Unit)? = null
 
     /** Whether the block overlay is currently shown for this exact host. */
     fun isShowingFor(host: String): Boolean = overlayView != null && shownForHost == host
@@ -454,6 +458,7 @@ class OverlayManager(private val context: Context) {
                 val remaining = store.allowSecondsRemaining(host)
                 if (remaining <= 0) {
                     hideCountdown()
+                    onExpired?.invoke(host)
                     return
                 }
                 countdownText?.text = formatCountdown(remaining)

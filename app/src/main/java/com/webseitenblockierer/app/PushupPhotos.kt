@@ -52,6 +52,7 @@ class PushupPhotos(private val activity: AppCompatActivity) {
 
     private var provider: ProcessCameraProvider? = null
     private var capture: ImageCapture? = null
+    private var closed = false
 
     fun open() {
         val future = try {
@@ -62,6 +63,8 @@ class PushupPhotos(private val activity: AppCompatActivity) {
         future.addListener({
             try {
                 val p = future.get()
+                // The session may have ended before the camera was ready.
+                if (closed) return@addListener
                 val ic = ImageCapture.Builder()
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                     .build()
@@ -92,6 +95,7 @@ class PushupPhotos(private val activity: AppCompatActivity) {
     }
 
     fun close() {
+        closed = true
         try {
             provider?.unbindAll()
         } catch (_: Exception) {

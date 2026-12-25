@@ -44,8 +44,8 @@ class JumpGame(context: Context) : GameView(context) {
         private const val HOP = 0.16f          // squat hop height
         private const val JUMP_LOW = 0.34f     // real jump, short flight
         private const val JUMP_HIGH = 0.58f    // real jump, long flight (max on screen)
-        private const val FLIGHT_SHORT = 0.20f // s of free fall, measured on recordings
-        private const val FLIGHT_LONG = 0.42f
+        private const val FLIGHT_SHORT = 0.25f // s of free fall, measured on recordings
+        private const val FLIGHT_LONG = 0.52f
         private const val HURDLE_H = 0.24f
         private const val HURDLE_W = 0.05f
         private const val PLAYER_X = 0.22f     // fraction of the width

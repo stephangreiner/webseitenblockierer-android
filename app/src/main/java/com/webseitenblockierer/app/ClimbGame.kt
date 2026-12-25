@@ -58,7 +58,7 @@ class ClimbGame(context: Context) : GameView(context) {
             // In rhythm: the note with its fifth on top, plus a bonus.
             score += 1
             soundNote(note, 0.45f)
-            postDelayed({ soundNote(note + 7, 0.35f) }, 70)
+            soundNote(note + 7, 0.35f, 0.07f)
         } else {
             soundNote(note, 0.45f)
         }
@@ -68,11 +68,9 @@ class ClimbGame(context: Context) : GameView(context) {
             score += 3
             summits += 1
             val root = BASE + key + 12
-            postDelayed({
-                soundNote(root, 0.8f)
-                soundNote(root + 4, 0.8f)
-                soundNote(root + 7, 0.8f)
-            }, 250)
+            soundNote(root, 1.2f, 0.25f)
+            soundNote(root + 4, 1.2f, 0.28f)
+            soundNote(root + 7, 1.2f, 0.31f)
             step = 0
             key = (key + 2) % (MAX_KEY + 2)
             shownStep = 0f

@@ -18,8 +18,7 @@ import kotlin.random.Random
  * next one appears elsewhere, dark at first.
  *
  * It is about timing, not speed: a new firefly can be caught after ~1.3 s at
- * the earliest,
- * and a tap while it is dark startles it (it starts its glow again), so fast,
+ * the earliest, and a tap while it is dark startles it (it starts its glow again), so fast,
  * sloppy push-ups do not help. Every catch in a row plays the next note of a
  * pentatonic scale. With the stages the glow gets shorter and the target smaller.
  *
@@ -132,7 +131,7 @@ class GlowGame(context: Context) : GameView(context) {
             flash(0.3f)
             val step = streak - 1
             soundNote(67 + PENTA[step % 5] + 12 * ((step / 5) % 2), 0.6f)
-            if (streak % 5 == 0) postDelayed({ soundGreat() }, 250)
+            if (streak % 5 == 0) soundGreat(0.25f)
             sparks.add(Spark(fx, fy, w / 2f, h * 0.92f))
             placeFirefly(w, h)
         } else {

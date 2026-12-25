@@ -79,6 +79,10 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
   keine Fehlerkennung), Hürden nach Wiederholungen, Lenkrad beim Rückenheber,
   Glühwürmchen-Spiel und Fotos bei Liegestützen, Annäherungssensor (`prox`)
   in der Aufzeichnung.
+- **Sprünge entlang der Senkrechten (2.0):** Bei Drehsprüngen verfälscht die
+  Drehung die Gesamtbeschleunigung, deshalb gingen Sprünge verloren oder
+  wurden erst beim Nachfedern gemeldet. Jetzt zählt die Beschleunigung entlang
+  der Schwerkraft: unter 1,0 m/s² für mindestens 0,12 s, danach 0,5 s Pause.
 - **Entscheidungen des Nutzers nach der Sichtung (25.12.):**
   - Rückenheber: Die Abschnitte mit kleinen Neigungen waren reines Spielen.
     Im Spielmodus hat das Spiel Vorrang vor dem Zählen. Steuerung künftig über

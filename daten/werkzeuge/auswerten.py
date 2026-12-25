@@ -24,7 +24,8 @@ SMOOTH_TAU = 0.04                     # Kniebeugen/Klimmzüge
 RH_SMOOTH_TAU, RH_BASELINE_TAU = 0.06, 5.0
 RH_DELTA = 2.0                        # Empfindlichkeit "Normal"
 STEER = {"Kniebeugen": (3.5, 7.0), "Rückenheber": (1.5, 4.5)}  # Lenkrad: tot, voll
-JUMP_SMOOTH_TAU, JUMP_FREE_FALL, JUMP_LANDED, JUMP_MIN_FLIGHT = 0.04, 3.5, 6.0, 0.12
+JUMP_SMOOTH_TAU, JUMP_FREE_FALL, JUMP_LANDED, JUMP_MIN_FLIGHT = 0.04, 1.0, 6.0, 0.12
+JUMP_PAUSE = 0.5                      # Nachfedern nach der Landung ist kein Sprung
 TURN_TAU, TURN_START, TURN_END, TURN_MIN_DEG = 0.05, 1.5, 0.3, 60.0
 POCKET_STILL, POCKET_STILL_S, POCKET_HANDLING, POCKET_RETRACT_S = 0.5, 1.5, 4.5, 1.5
 AXIS = {"Kniebeugen": 2, "Klimmzüge": 1, "Rückenheber": 0}
@@ -108,12 +109,12 @@ def analyse(path):
             s += (v - s) * dt / (SMOOTH_TAU + dt)
             c.value(t, s, G - DELTA[ex], G + DELTA[ex])
         if ex == "Kniebeugen":
-            mag = math.sqrt(sum(x * x for x in row[1:4]))
-            jm = mag if jm is None else jm + (mag - jm) * dt / (JUMP_SMOOTH_TAU + dt)
+            jm = v if jm is None else jm + (v - jm) * dt / (JUMP_SMOOTH_TAU + dt)
             if jm < JUMP_FREE_FALL:
                 air = t if air is None else air
             elif jm >= JUMP_LANDED and air is not None:
-                if t - air >= JUMP_MIN_FLIGHT:
+                if t - air >= JUMP_MIN_FLIGHT and (
+                        not jumps or air + JUMP_MIN_FLIGHT - sum(jumps[-1]) >= JUMP_PAUSE):
                     jumps.append((air, t - air))
                 air = None
     gaps = [b2 - a for a, b2 in zip(c.reps, c.reps[1:])]

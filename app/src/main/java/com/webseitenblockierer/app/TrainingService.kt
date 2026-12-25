@@ -28,7 +28,12 @@ class TrainingService : Service() {
         private const val EXTRA_TEXT = "text"
         private const val MAX_HOLD_MS = 60 * 60 * 1000L
 
+        /** Set while the service should run; see [stop]. */
+        @Volatile private var wanted = false
+        @Volatile private var started = false
+
         fun start(context: Context, text: String) {
+            wanted = true
             val intent = Intent(context, TrainingService::class.java).putExtra(EXTRA_TEXT, text)
             try {
                 context.startForegroundService(intent)
@@ -44,7 +49,10 @@ class TrainingService : Service() {
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, TrainingService::class.java))
+            wanted = false
+            // Stopping before the service has shown its notification would crash
+            // the app; it then stops itself in onStartCommand.
+            if (started) context.stopService(Intent(context, TrainingService::class.java))
         }
 
         private fun build(context: Context, text: String): Notification {
@@ -80,10 +88,21 @@ class TrainingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification = build(this, intent?.getStringExtra(EXTRA_TEXT) ?: "")
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH)
-        } else {
-            startForeground(ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH)
+            } else {
+                startForeground(ID, notification)
+            }
+        } catch (_: Exception) {
+            // Not allowed right now: counting goes on with the screen on.
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        started = true
+        if (!wanted) {
+            stopSelf()
+            return START_NOT_STICKY
         }
         if (wakeLock == null) {
             wakeLock = getSystemService(PowerManager::class.java)
@@ -94,6 +113,7 @@ class TrainingService : Service() {
     }
 
     override fun onDestroy() {
+        started = false
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         super.onDestroy()

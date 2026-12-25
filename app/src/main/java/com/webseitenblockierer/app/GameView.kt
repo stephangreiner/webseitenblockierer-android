@@ -10,8 +10,8 @@ import android.view.View
  * Base of the training games ("Ansicht: Spiel"): runs the frame loop, keeps
  * score and record and draws them at the top. Each exercise has its own game:
  * [JumpGame] (squats), [FlyGame] (back extensions), [GlowGame] (push-ups),
- * [ClimbGame] (pull-ups, mainly by ear). Difficulty rises in stages. The training screen feeds the inputs it has:
- * reps ([onRep]), real jumps ([onJump]), turns ([onTurn]), tilt ([setLevel])
+ * [ClimbGame] (pull-ups, mainly by ear). Difficulty rises in stages. The
+ * training screen feeds the inputs it has: reps ([onRep]), real jumps ([onJump]), turns ([onTurn]), tilt ([setLevel])
  * and taps ([onTap]).
  */
 abstract class GameView(context: Context) : View(context) {
@@ -19,6 +19,8 @@ abstract class GameView(context: Context) : View(context) {
     companion object {
         const val STAGE_SECONDS = 30f
         const val MAX_STAGE = 5
+        /** G4 A4 C5 D5 E5 and back. */
+        private val GOOD_NOTES = intArrayOf(67, 69, 72, 74, 76, 74, 72, 69)
     }
 
     var score = 0
@@ -84,6 +86,8 @@ abstract class GameView(context: Context) : View(context) {
         stageShownUntil = 0f
         running = true
         lastNanos = 0L
+        goodStep = 0
+        lastGoodAt = -10f
         reset()
         postInvalidateOnAnimation()
     }
@@ -104,37 +108,44 @@ abstract class GameView(context: Context) : View(context) {
     // --- Sounds -----------------------------------------------------------
 
     // Success sounds are warm and in the middle register; the miss sound is a
-    // short, quiet, dull knock – it should not sound nicer than a success.
+    // short, quiet wooden knock – it should not sound nicer than a success.
 
-    /** Collected something: a soft, round note. */
-    protected fun soundGood() = sfx.playMidi(76, 0.35f, 0.8f)       // E5
+    private var goodStep = 0
+    private var lastGoodAt = -10f
 
-    /** Something bigger (hurdle cleared, streak): a soft rising third + fifth. */
-    protected fun soundGreat() {
-        sfx.playMidi(72, 0.4f, 0.8f)                                // C5
-        postDelayed({ sfx.playMidi(76, 0.4f, 0.8f) }, 80)          // E5
-        postDelayed({ sfx.playMidi(79, 0.6f, 0.8f) }, 160)         // G5
+    /**
+     * Collected something: a soft, round note. Several in a row walk up and down
+     * a pentatonic scale instead of repeating the same note.
+     */
+    protected fun soundGood() {
+        goodStep = if (time - lastGoodAt > 2.5f) 0 else (goodStep + 1) % GOOD_NOTES.size
+        lastGoodAt = time
+        sfx.playMidi(GOOD_NOTES[goodStep], 0.4f, 0.75f)
     }
 
-    /** Missed / hit an obstacle: a short, quiet, low knock. */
-    protected fun soundBad() {
-        sfx.playMidi(47, 0.12f, 0.45f)                              // B2
-        postDelayed({ sfx.playMidi(46, 0.14f, 0.35f) }, 70)        // Bb2
+    /** Something bigger (hurdle cleared, streak): a soft rising chord. */
+    protected fun soundGreat(delay: Float = 0f) {
+        sfx.playMidi(72, 0.6f, 0.75f, delay)                        // C5
+        sfx.playMidi(76, 0.6f, 0.75f, delay + 0.09f)                // E5
+        sfx.playMidi(79, 0.9f, 0.75f, delay + 0.18f)                // G5
     }
 
-    /** A note of the game's own melody. */
-    protected fun soundNote(midi: Int, seconds: Float = 0.4f) = sfx.playMidi(midi, seconds)
+    /** Missed / hit an obstacle. */
+    protected fun soundBad() = sfx.playKnock()
+
+    /** A note of the game's own melody, after [delay] seconds. */
+    protected fun soundNote(midi: Int, seconds: Float = 0.4f, delay: Float = 0f) =
+        sfx.playMidi(midi, seconds, 0.9f, delay)
 
     /** A soft count-down tick (e.g. "3, 2, 1" before a hurdle). */
     protected fun soundTick(last: Boolean) =
-        sfx.playMidi(if (last) 79 else 67, if (last) 0.3f else 0.15f, 0.6f)
+        sfx.playMidi(if (last) 79 else 67, if (last) 0.3f else 0.15f, 0.65f)
 
     /** New stage: a short, soft rising arpeggio. */
     private fun soundStage() {
-        sfx.playMidi(67, 0.25f, 0.7f)
-        postDelayed({ sfx.playMidi(72, 0.25f, 0.7f) }, 130)
-        postDelayed({ sfx.playMidi(76, 0.25f, 0.7f) }, 260)
-        postDelayed({ sfx.playMidi(79, 0.6f, 0.7f) }, 390)
+        intArrayOf(67, 72, 76, 79).forEachIndexed { i, midi ->
+            sfx.playMidi(midi, if (i == 3) 0.8f else 0.4f, 0.6f, i * 0.14f)
+        }
     }
 
     /** A counted rep; [strength] 0..1 from the size of the movement. */

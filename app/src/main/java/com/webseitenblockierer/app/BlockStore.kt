@@ -53,9 +53,16 @@ class BlockStore(context: Context) {
     }
 
     /** A hostname is blocked if it equals a blocked site or is a subdomain of one. */
-    fun isHostBlocked(hostname: String): Boolean {
+    fun isHostBlocked(hostname: String): Boolean = blockedSiteFor(hostname) != null
+
+    /**
+     * The entry of the block list that covers [hostname] (youtube.com for
+     * m.youtube.com), or null. Free windows belong to this entry, so one payment
+     * covers the mobile page, the normal page and the app.
+     */
+    fun blockedSiteFor(hostname: String): String? {
         val host = hostname.lowercase().removePrefix("www.")
-        return getBlockedSites().any { site ->
+        return getBlockedSites().firstOrNull { site ->
             val s = site.lowercase().removePrefix("www.")
             host == s || host.endsWith(".$s")
         }

@@ -77,8 +77,10 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
     eine Stufe und der nächste Ton einer steigenden Tonleiter; im gewohnten
     Takt klingt eine Quinte mit (+1 Punkt); nach 8 Stufen Gipfel-Akkord, der
     nächste Berg einen Ganzton höher.
-  - **Töne**: weich und warm bei Erfolgen, ein kurzes leises Klopfen bei
-    Fehlern.
+  - **Töne**: ein weiches Instrument zwischen Filz-Klavier und Marimba, in
+    Stereo mit etwas Raumklang; Töne klingen aus, statt abzubrechen. Erfolge in
+    Folge laufen eine Tonleiter hinauf und hinunter, Fehler sind ein kurzes
+    leises Klopfen (`ToneEngine.kt`).
   - **Steigende Schwierigkeit**: alle 30 s eine neue Stufe (bis 5).
   - **Tempo** (Kniebeugen seitlich kippen, Rückenheber je nach Steuerung):
     Turbo (Punkte ×2) oder Bremse.
@@ -90,6 +92,7 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
   An aufgezeichneten Runden geprüft (siehe `daten/`).
 - **Klimmzüge mit dem Handy in der Hosentasche:** Die Zählung läuft bei
   ausgeschaltetem Bildschirm weiter (Benachrichtigung „Klimmzüge laufen").
+  In der Tasche geht der Bildschirm von selbst aus (wie beim Telefonieren).
   Gezählt wird erst, wenn das Handy kurz ruhig liegt (zwei leise Töne =
   bereit); beim Herausnehmen hört die Zählung auf und nimmt die Wiederholungen
   der letzten 1,5 s zurück.

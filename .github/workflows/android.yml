@@ -65,6 +65,11 @@ jobs:
           fi
           umask 077
           printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$RUNNER_TEMP/signatur.p12"
+          if ! keytool -list -storetype PKCS12 -keystore "$RUNNER_TEMP/signatur.p12" \
+              -storepass:env SIGNING_PASSWORD > /dev/null 2>&1; then
+            echo "::error::Schlüssel und Passwort passen nicht zusammen oder ein Secret ist unvollständig. Beide Secrets neu eintragen, siehe signatur/ANLEITUNG.md."
+            exit 1
+          fi
           echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/signatur.p12" >> "$GITHUB_ENV"
 
       - name: Build debug APK
@@ -80,7 +85,7 @@ jobs:
       - name: Fingerabdruck der Signatur anzeigen
         run: |
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs \
-            app/build/outputs/apk/debug/app-debug.apk | grep 'SHA-256' | tee -a "$GITHUB_STEP_SUMMARY"
+            app/build/outputs/apk/debug/app-debug.apk | grep -E 'certificate (DN|SHA-256)' | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK as build artifact
         uses: actions/upload-artifact@v4

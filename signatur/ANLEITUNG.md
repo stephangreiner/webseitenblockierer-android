@@ -34,28 +34,30 @@ Du brauchst einen Windows-PC und bist im Browser bei GitHub angemeldet.
     [IO.File]::WriteAllBytes($datei, $inhalt)
 
     Write-Host "Schluessel gespeichert: $datei"
-    Set-Clipboard -Value ([Convert]::ToBase64String($inhalt))
-    Read-Host '1) Der SCHLUESSEL ist in der Zwischenablage. In GitHub als SIGNING_KEYSTORE_BASE64 einfuegen und speichern, dann hier Enter' | Out-Null
-    Set-Clipboard -Value $passwort
-    Read-Host '2) Das PASSWORT ist in der Zwischenablage. In GitHub als SIGNING_PASSWORD einfuegen UND im Passwortmanager speichern, dann hier Enter' | Out-Null
+    do {
+        $wahl = Read-Host '1 = SCHLUESSEL kopieren, 2 = PASSWORT kopieren, 3 = fertig (erst wenn beides gespeichert ist)'
+        if ($wahl -eq '1') { Set-Clipboard -Value ([Convert]::ToBase64String($inhalt)); Write-Host 'Schluessel kopiert, gehoert in SIGNING_KEYSTORE_BASE64.' }
+        if ($wahl -eq '2') { Set-Clipboard -Value $passwort; Write-Host 'Passwort kopiert, gehoert in SIGNING_PASSWORD und in den Passwortmanager.' }
+    } until ($wahl -eq '3')
     Set-Clipboard -Value ' '
     Write-Host 'Fertig. Die Zwischenablage ist geleert.'
 }
 ```
 
-Das Fenster jetzt offen lassen, noch nicht Enter drücken.
+Das Fenster offen lassen, bis alles gespeichert ist: Das Passwort steht nur dort.
+Du kannst Schlüssel und Passwort beliebig oft kopieren.
 
 ## 2. In GitHub eintragen
 
 1. Diese Seite öffnen:
    [Neues Secret anlegen](https://github.com/stephangreiner/webseitenblockierer-android/settings/secrets/actions/new)
-2. **Name:** `SIGNING_KEYSTORE_BASE64`, **Secret:** Feld anklicken, `Strg+V`,
-   dann **Add secret**.
-3. Im blauen Fenster **Enter** drücken. Jetzt ist das Passwort kopiert.
+2. Im blauen Fenster `1` und **Enter** drücken. Dann in GitHub **Name:**
+   `SIGNING_KEYSTORE_BASE64`, **Secret:** Feld anklicken, `Strg+V`, **Add secret**.
+3. Im blauen Fenster `2` und **Enter** drücken. Jetzt ist das Passwort kopiert.
 4. Die Seite aus Punkt 1 noch einmal öffnen. **Name:** `SIGNING_PASSWORD`,
    **Secret:** `Strg+V`, dann **Add secret**.
 5. Das Passwort mit `Strg+V` auch im Passwortmanager speichern.
-6. Im blauen Fenster **Enter** drücken.
+6. Im blauen Fenster `3` und **Enter** drücken.
 
 Falls du den Zwischenablage-Verlauf nutzt (`Windows+V`), dort **Alle löschen**.
 

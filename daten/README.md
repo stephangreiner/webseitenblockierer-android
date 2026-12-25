@@ -74,6 +74,23 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
   ~1–2 m/s² (~6–10°). Mit mitlaufendem Bereich (Hüllkurve, τ = 4 s) ergibt das
   eine gut steuerbare Höhe 0…1 → Flugspiel „Tore“. Welche Richtung „oben“ ist,
   ist noch nicht bestätigt (Schalter „Spiel: umgekehrt“).
+- **Entscheidungen des Nutzers nach der Sichtung (25.12.):**
+  - Rückenheber: Die Abschnitte mit kleinen Neigungen waren reines Spielen.
+    Im Spielmodus hat das Spiel Vorrang vor dem Zählen. Steuerung künftig über
+    **Lenkrad** (Drehen in der Bildschirmebene) für die Höhe, Neigung als
+    Auswahl. Tempo zusätzlich probieren. Tore: erst leicht, dann schwerer, mehr
+    Abwechslung statt strenges Hoch/Tief (der richtige Rhythmus reicht bisher).
+    Erfolgston angenehmer (bisher klingt das Reißen fast schöner).
+  - Klimmzüge: Bei ausgeschaltetem Bildschirm weiterzählen. Die Zählung beim
+    Selbstmachen ist ungefähr richtig. Der Ton beim vollendeten Klimmzug und
+    allgemein der Wiederholungston aller Übungen soll schöner werden.
+  - Kniebeugen: ~90°-Drehsprünge ins Spiel; wie genau gedreht werden muss,
+    klärt eine weitere Aufnahme. Hürden-Timing nach Wiederholungen statt nach
+    Zeit. Senkrecht halten bleibt außen vor.
+  - Liegestütze: kein Quiz. Stattdessen ein ruhiges Spiel mit schöner Grafik,
+    bei dem Timing statt Geschwindigkeit zählt. Kamera bzw. Annäherungssensor
+    sind Idee (Meinung von Claude gefragt).
+  - Wadenwippen vorerst weglassen.
 - **Sichtung 25.12. (alle Aufnahmen ab 12-19):**
   - *Klimmzüge in der Tasche:* Bei ausgeschaltetem Bildschirm kommen nur ~5
     statt ~50 Messwerte/s an (12-34, 12-44) → keine Zählung möglich ohne

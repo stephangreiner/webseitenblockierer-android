@@ -52,7 +52,7 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `2026-12-25_12-49-01_klimmzuege.csv` | Klimmzüge, Hosentasche (3. Versuch) | 57 s | 23 | – | Noch nicht ausgewertet. Laut Nutzer der einzige Versuch, der funktionierte. |
 | `2026-12-25_12-58-06_klimmzuege.csv` | Klimmzüge, Hosentasche, Bildschirm an | 54 s | 13 | ~3–7 (Nutzer, ermüdet) | Noch nicht ausgewertet. Bildschirm bewusst angeschaltet gelassen. App zählt deutlich zu viel. |
 | `2026-12-25_13-00-22_klimmzuege.csv` | Klimmzüge, Hosentasche, Bildschirm an | 59 s | 13 | ~3–7 (Nutzer, ermüdet) | Noch nicht ausgewertet (wie oben). App zählt deutlich zu viel. |
-| `2026-12-25_13-40-07_kniebeugen.csv` | Teil 1: Kniebeugen mit Sprüngen, bei jedem Sprung 90° gegen den Uhrzeigersinn gedreht (Handy flach). Teil 2: keine Kniebeugen, Handy ausgestreckt vor sich, leichtes Wippen aus den Waden (Seilspringen, Wadentraining) | 97 s | 127 | – | Noch nicht ausgewertet. Ideen: Drehung beim Sprung als Spielsteuerung; Wadenwippen als mögliche neue Übung. Die 127 umfassen beide Teile. |
+| `2026-12-25_13-40-07_kniebeugen.csv` | Teil 1: Kniebeugen mit Sprüngen, bei jedem Sprung 90° gegen den Uhrzeigersinn gedreht (Handy flach). Teil 2: keine Kniebeugen, Handy ausgestreckt vor sich, leichtes Wippen aus den Waden (Seilspringen, Wadentraining) | 97 s | 127 | – | Noch nicht ausgewertet. Ideen: Drehung beim Sprung als Spielsteuerung; Wadenwippen als mögliche neue Übung. Die 127 umfassen beide Teile. Wippen nacheinander mit Handy: Arm ausgestreckt vorn → ausgestreckt rechts → ausgestreckt links → an der Brust. Nutzer: Zählen beim Wippen wenig sinnvoll (kein klares „sauberes Wippen“, der Arm gleicht die Schwingung aus); ausgestreckt ist anstrengender. |
 
 ## Erkenntnisse
 

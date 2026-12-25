@@ -74,6 +74,11 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
   ~1–2 m/s² (~6–10°). Mit mitlaufendem Bereich (Hüllkurve, τ = 4 s) ergibt das
   eine gut steuerbare Höhe 0…1 → Flugspiel „Tore“. Welche Richtung „oben“ ist,
   ist noch nicht bestätigt (Schalter „Spiel: umgekehrt“).
+- **Umgesetzt in 2.0:** Taschen-Logik und Vordergrunddienst für Klimmzüge,
+  Drehsprung-Erkennung (Prüfskript zeigt in den normalen Kniebeugen-Runden
+  keine Fehlerkennung), Hürden nach Wiederholungen, Lenkrad beim Rückenheber,
+  Glühwürmchen-Spiel und Fotos bei Liegestützen, Annäherungssensor (`prox`)
+  in der Aufzeichnung.
 - **Entscheidungen des Nutzers nach der Sichtung (25.12.):**
   - Rückenheber: Die Abschnitte mit kleinen Neigungen waren reines Spielen.
     Im Spielmodus hat das Spiel Vorrang vor dem Zählen. Steuerung künftig über

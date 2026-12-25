@@ -33,7 +33,8 @@ class MotionLogger(private val context: Context) {
             Sensor.TYPE_GRAVITY to "grav",
             Sensor.TYPE_GYROSCOPE to "gyro",
             Sensor.TYPE_ROTATION_VECTOR to "rot",
-            Sensor.TYPE_GAME_ROTATION_VECTOR to "grot"
+            Sensor.TYPE_GAME_ROTATION_VECTOR to "grot",
+            Sensor.TYPE_PROXIMITY to "prox"
         )
         private val NAMES = SENSORS.toMap()
 
@@ -115,7 +116,10 @@ class MotionLogger(private val context: Context) {
         w.write("# spalten: t_ms,typ,werte\n")
         w.write("#  acc/lin/grav: x,y,z in m/s²   gyro: x,y,z in rad/s\n")
         w.write("#  rot/grot: Rotationsvektor x,y,z,w   ori: Azimut,Neigung vorn/hinten,Neigung seitlich in Grad (aus rot)\n")
+        w.write("#  prox: Annaeherung in cm (meist nur 0 = nah oder max = fern)\n")
         w.write("#  rep: gezaehlte Wiederholung (Nummer)   rh: geglaettet,ruhelage,schwelle_unten,schwelle_oben\n")
+        w.write("#  bereit: Klimmzug-Zaehlung aktiv (Handy ruhig)   handling: Handy bewegt, Zaehlung pausiert, zurueckgenommene Wdh.\n")
+        w.write("#  drehung: Drehung um die Senkrechte in Grad (+ = gegen den Uhrzeigersinn)   foto: Liegestuetz-Foto (Nummer)\n")
         writer = w
     }
 
@@ -125,7 +129,11 @@ class MotionLogger(private val context: Context) {
         lastEventNanos = event.timestamp
         val t = (event.timestamp - t0) / 1_000_000
         val v = event.values
-        val n = if (name == "rot" || name == "grot") minOf(v.size, 4) else 3
+        val n = when (name) {
+            "rot", "grot" -> minOf(v.size, 4)
+            "prox" -> 1
+            else -> minOf(v.size, 3)
+        }
         write(w, t, name, v, n)
 
         if (name == "rot") {

@@ -6,25 +6,34 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlin.random.Random
 
 /**
  * Squats: "Hürdenlauf". A ball runs to the right.
  *  - Every squat is a small hop: enough for the low stars.
- *  - A real jump (detected from the free fall in the air, see TrainingActivity)
- *    is a big jump; its height follows the measured flight time. Only a real
- *    jump clears the hurdles and reaches the high stars.
- * Hitting a hurdle costs 3 stars, nothing more. Heights are capped so the ball
- * always stays on screen.
+ *  - Hurdles come after a number of squats, not after a time: the last three
+ *    squats count down ("3, 2, 1", with a soft tick) and every squat moves the
+ *    hurdle one step closer. Then it waits in front of the ball until a real
+ *    jump (free fall, see TrainingActivity) carries the ball over it – so the
+ *    jump is never too early or too late. Jumping right at "0" is "Perfekt".
+ *  - Every third hurdle is a turn hurdle (↻): a turn jump of ~90° over it
+ *    gives a bonus.
+ * The hurdle count gets shorter with the stages.
  *
  * Units: view heights; heights are measured above the ground.
  */
 class JumpGame(context: Context) : GameView(context) {
 
     private class Star(var x: Float, val y: Float, var taken: Boolean = false)
-    private class Hurdle(var x: Float, var hit: Boolean = false, var cleared: Boolean = false)
+    private class Hurdle(var x: Float, val turn: Boolean) {
+        var passing = false
+        var done = false
+        var hit = false
+        var waitingSince = -1f
+    }
 
     companion object {
         private const val GROUND = 0.18f
@@ -40,25 +49,39 @@ class JumpGame(context: Context) : GameView(context) {
         private const val HURDLE_H = 0.24f
         private const val HURDLE_W = 0.05f
         private const val PLAYER_X = 0.22f     // fraction of the width
+        private const val COUNTDOWN = 3        // squats announced before a hurdle
+        private const val PASS_SPEED = 1.0f    // hurdle speed while jumped over
+        private const val PERFECT_WINDOW = 1.5f
+        private const val TURN_WINDOW = 2.5f   // s between jump and turn signal
     }
 
     private var py = BALL_R
     private var vy = 0f
     /** Last time the training screen reported the user in the air. */
     private var lastJumpSignal = -10f
+    private var lastTurnAt = -10f
+    private var spinUntil = 0f
+    private var spinDir = 1f
     private val stars = ArrayList<Star>()
-    private val hurdles = ArrayList<Hurdle>()
+    private var hurdle: Hurdle? = null
+    private var hurdlesDone = 0
+    private var squatsUntilHurdle = 0
+    /** Where the hurdle is heading: one step closer with every squat. */
+    private var hurdleTarget = 0f
     private var nextArcIn = 0f
-    private var nextHurdleIn = 0f
+    private var pendingTurnBonusUntil = -1f
+    private var messageRes = 0
+    private var messageUntil = 0f
 
     private val sky = Paint()
     private val ground = Paint().apply { color = Color.rgb(46, 125, 50) }
     private val ball = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(240, 255, 105) }
     private val eye = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
     private val star = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 196, 0) }
-    private val hurdle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(230, 90, 60) }
+    private val hurdlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(230, 90, 60) }
+    private val turnPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(170, 110, 240) }
     private val hurdleHit = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(120, 60, 50) }
-    private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE; textAlign = Paint.Align.CENTER
         setShadowLayer(6f, 0f, 0f, Color.BLACK)
     }
@@ -67,20 +90,55 @@ class JumpGame(context: Context) : GameView(context) {
         py = BALL_R
         vy = 0f
         lastJumpSignal = -10f
+        lastTurnAt = -10f
+        spinUntil = 0f
         stars.clear()
-        hurdles.clear()
+        hurdle = null
+        hurdlesDone = 0
+        squatsUntilHurdle = squatsBetweenHurdles()
         nextArcIn = 0.6f
-        nextHurdleIn = 5f
+        pendingTurnBonusUntil = -1f
+        messageUntil = 0f
     }
+
+    /** Squats from one hurdle to the next: 8 at stage 1 down to 4. */
+    private fun squatsBetweenHurdles() = (9 - stage).coerceAtLeast(4)
 
     private fun launch(height: Float) {
         if (height > 0f) vy = maxOf(vy, sqrt(2f * GRAVITY * height))
     }
 
+    private fun aspect() = if (height > 0) width.toFloat() / height else 0.5f
+    private fun playerX() = aspect() * PLAYER_X
+    private fun waitX() = playerX() + BALL_R + 0.04f
+    private fun spawnX() = aspect() + 0.1f
+
     override fun onRep(strength: Float) {
-        // The landing of a real jump is also counted as a rep: no extra hop then.
+        // The landing of a real jump is also counted as a rep: no hop, no countdown.
         if (time - lastJumpSignal < 0.8f) return
         if (py <= BALL_R + 0.01f) launch(HOP * (0.85f + 0.3f * strength))
+
+        val h = hurdle
+        if (h == null) {
+            squatsUntilHurdle -= 1
+            if (squatsUntilHurdle <= COUNTDOWN) {
+                // Countdown starts: the hurdle comes in from the right.
+                hurdle = Hurdle(spawnX(), turn = (hurdlesDone + 1) % 3 == 0)
+                squatsUntilHurdle = COUNTDOWN
+                hurdleTarget = targetFor(COUNTDOWN)
+                soundTick(false)
+            }
+        } else if (!h.passing && squatsUntilHurdle > 0) {
+            squatsUntilHurdle -= 1
+            hurdleTarget = targetFor(squatsUntilHurdle)
+            soundTick(squatsUntilHurdle == 0)
+        }
+    }
+
+    /** Hurdle position for a countdown value: 0 = waiting in front of the ball. */
+    private fun targetFor(left: Int): Float {
+        val step = (spawnX() - waitX()) / (COUNTDOWN + 1)
+        return waitX() + left * step
     }
 
     /**
@@ -93,10 +151,35 @@ class JumpGame(context: Context) : GameView(context) {
         val apex = BALL_R + JUMP_LOW + (JUMP_HIGH - JUMP_LOW) * f
         if (time - lastJumpSignal > 0.5f) {
             launch(apex - py)
+            // A hurdle that is close (last squat of the countdown or waiting) is
+            // carried under the ball now.
+            hurdle?.let { if (!it.passing && squatsUntilHurdle <= 1) it.passing = true }
         } else if (vy > 0f && apex > py) {
             vy = maxOf(vy, sqrt(2f * GRAVITY * (apex - py)))
         }
         lastJumpSignal = time
+    }
+
+    override fun onTurn(degrees: Float) {
+        lastTurnAt = time
+        spinUntil = time + 0.6f
+        spinDir = if (degrees > 0f) -1f else 1f
+        if (time < pendingTurnBonusUntil) {
+            pendingTurnBonusUntil = -1f
+            turnBonus()
+        }
+    }
+
+    private fun turnBonus() {
+        score += 5 * pointsFactor
+        flash(0.4f)
+        soundGreat()
+        message(R.string.game_turn_bonus)
+    }
+
+    private fun message(res: Int) {
+        messageRes = res
+        messageUntil = time + 1.5f
     }
 
     override fun update(dt: Float, w: Float, h: Float) {
@@ -115,25 +198,14 @@ class JumpGame(context: Context) : GameView(context) {
 
         val dx = SPEED * speedFactor * difficulty * dt
         stars.forEach { it.x -= dx }
-        hurdles.forEach { it.x -= dx }
         stars.removeAll { it.x < -0.1f }
-        hurdles.removeAll { it.x < -0.1f }
 
-        // Turbo brings arcs and hurdles sooner, braking later.
+        // Low arcs at hop height, one per squat at the user's own tempo; none
+        // while a hurdle is coming, so the jump has the stage.
         nextArcIn -= dt * speedFactor
-        nextHurdleIn -= dt * speedFactor
-        val spawnX = aspect + 0.1f
-        if (nextHurdleIn <= 0f) {
-            // A hurdle with high stars above it, announced ~2 s before it shows;
-            // the low arcs pause around it.
-            val hx = aspect + 0.6f
-            hurdles.add(Hurdle(hx))
-            for (i in -2..2) stars.add(Star(hx + HURDLE_W / 2 + i * 0.07f, 0.42f - 0.02f * i * i))
-            nextHurdleIn = (6f + Random.nextFloat() * 4f) / difficulty
-            nextArcIn = maxOf(nextArcIn, 3.2f)
-        } else if (nextArcIn <= 0f) {
-            // A low arc at hop height, one per rep at the user's own tempo.
-            for (i in -1..1) stars.add(Star(spawnX + i * 0.06f, BALL_R + HOP * 0.75f - 0.02f * i * i))
+        if (hurdle == null && nextArcIn <= 0f) {
+            val sx = aspect + 0.1f
+            for (i in -1..1) stars.add(Star(sx + i * 0.06f, BALL_R + HOP * 0.75f - 0.02f * i * i))
             nextArcIn = repInterval.coerceIn(0.8f, 2.5f)
         }
 
@@ -146,20 +218,54 @@ class JumpGame(context: Context) : GameView(context) {
                 soundGood()
             }
         }
-        for (hd in hurdles) {
-            if (hd.hit || hd.cleared) continue
+
+        hurdle?.let { updateHurdle(it, dt, px) }
+    }
+
+    private fun updateHurdle(hd: Hurdle, dt: Float, px: Float) {
+        if (hd.passing) {
+            // Only moves while the ball is above it, so a real jump always clears it.
             val overlapX = px + BALL_R > hd.x && px - BALL_R < hd.x + HURDLE_W
-            if (overlapX && py - BALL_R < HURDLE_H) {
+            val above = py - BALL_R > HURDLE_H
+            if (above || !overlapX || hd.hit) {
+                hd.x -= PASS_SPEED * dt
+            } else if (vy <= 0f && !hd.hit) {
+                // Came down on it (jump too short): knocked over.
                 hd.hit = true
                 score = maxOf(0, score - 3)
                 soundBad()
-            } else if (hd.x + HURDLE_W < px - BALL_R) {
-                hd.cleared = true
-                score += 2 * pointsFactor
-                flash(0.3f)
-                soundGreat()
             }
+            if (!hd.done && hd.x + HURDLE_W < px - BALL_R) {
+                hd.done = true
+                if (!hd.hit) cleared(hd)
+            }
+            if (hd.x < -0.15f) finishHurdle()
+            return
         }
+        // Approach: ease towards the countdown target, then wait.
+        hd.x += (hurdleTarget - hd.x) * (dt / (0.35f + dt))
+        if (squatsUntilHurdle == 0 && hd.waitingSince < 0f) hd.waitingSince = time
+    }
+
+    private fun cleared(hd: Hurdle) {
+        var points = 2
+        val perfect = hd.waitingSince >= 0f && lastJumpSignal - hd.waitingSince <= PERFECT_WINDOW
+        if (perfect) points += 1
+        score += points * pointsFactor
+        flash(0.3f)
+        soundGreat()
+        message(if (perfect) R.string.game_perfect else 0)
+        if (hd.turn) {
+            if (time - lastTurnAt < TURN_WINDOW) turnBonus()
+            else pendingTurnBonusUntil = time + TURN_WINDOW
+        }
+    }
+
+    private fun finishHurdle() {
+        hurdle = null
+        hurdlesDone += 1
+        squatsUntilHurdle = squatsBetweenHurdles()
+        nextArcIn = 0.8f
     }
 
     override fun drawGame(canvas: Canvas, w: Float, h: Float) {
@@ -173,14 +279,26 @@ class JumpGame(context: Context) : GameView(context) {
         canvas.drawRect(0f, 0f, w, groundY, sky)
         canvas.drawRect(0f, groundY, w, h, ground)
 
-        for (hd in hurdles) {
-            canvas.drawRect(sx(hd.x), sy(HURDLE_H), sx(hd.x + HURDLE_W), groundY,
-                if (hd.hit) hurdleHit else hurdle)
-        }
-        // Warn about a hurdle that is about to come in.
-        hurdles.firstOrNull { it.x > aspect && !it.hit }?.let {
-            hint.textSize = h * 0.06f
-            canvas.drawText("⇧ ${context.getString(R.string.game_jump_hint)}", w * 0.75f, h * 0.35f, hint)
+        hurdle?.let { hd ->
+            val paint = when {
+                hd.hit -> hurdleHit
+                hd.turn -> turnPaint
+                else -> hurdlePaint
+            }
+            canvas.drawRect(sx(hd.x), sy(HURDLE_H), sx(hd.x + HURDLE_W), groundY, paint)
+            text.textSize = h * 0.07f
+            val cx = sx(hd.x + HURDLE_W / 2)
+            if (hd.turn) canvas.drawText("↻", cx, sy(HURDLE_H) - h * 0.10f, text)
+            if (!hd.passing) {
+                // Countdown above the hurdle, then the call to jump.
+                val label = if (squatsUntilHurdle > 0) squatsUntilHurdle.toString()
+                else "⇧ " + context.getString(
+                    if (hd.turn) R.string.game_turn_jump_hint else R.string.game_jump_hint
+                )
+                text.textSize = h * (if (squatsUntilHurdle > 0) 0.09f else 0.06f)
+                val lx = if (squatsUntilHurdle > 0) cx else w * 0.6f
+                canvas.drawText(label, lx, sy(HURDLE_H) - h * 0.03f, text)
+            }
         }
         for (s in stars) {
             if (!s.taken) canvas.drawCircle(sx(s.x), sy(s.y), STAR_R * h, star)
@@ -188,6 +306,14 @@ class JumpGame(context: Context) : GameView(context) {
         val px = sx(aspect * PLAYER_X)
         val r = BALL_R * h * (if (flashing) 1.15f else 1f)
         canvas.drawCircle(px, sy(py), r, ball)
-        canvas.drawCircle(px + r * 0.35f, sy(py) - r * 0.25f, r * 0.15f, eye)
+        // The eye circles round during a turn jump.
+        val spin = ((spinUntil - time) / 0.6f).coerceIn(0f, 1f)
+        val a = (-0.6f + spinDir * spin * 6.283f)
+        canvas.drawCircle(px + r * 0.42f * cos(a), sy(py) + r * 0.42f * sin(a), r * 0.15f, eye)
+
+        if (time < messageUntil && messageRes != 0) {
+            text.textSize = h * 0.07f
+            canvas.drawText(context.getString(messageRes), w / 2f, h * 0.38f, text)
+        }
     }
 }

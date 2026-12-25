@@ -7,16 +7,19 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
+import kotlin.random.Random
 
 /**
- * Back extensions: "Tore". A glider flies to the right; the forward/back tilt of
- * the phone sets its height directly ([setLevel]). Gates come alternately high
- * and low at the user's own rep tempo, so every lift and every lowering flies
- * through one gate. Flying through: points, a streak raises the points per gate
- * (up to ×5). Touching a gate ends the streak, nothing more.
+ * Back extensions: "Tore". A glider flies to the right; the training screen sets
+ * its height ([setLevel]) from the steering wheel (turning the phone in the
+ * screen plane) or the forward/back tilt, whichever is chosen. In the game the
+ * game has priority over counting.
  *
- * The recordings show the tilt swinging once per rep (~0.7–0.9 s), so one gate
- * comes every half rep.
+ * Gates start wide and close to the middle; with every stage they get narrower,
+ * come faster and jump further, and from stage 2 on there are runs of gates
+ * that form a slope or a wave – so a fixed rhythm is not enough. Flying
+ * through: points, a streak raises the points per gate (up to ×5). Touching a
+ * gate ends the streak, nothing more.
  */
 class FlyGame(context: Context) : GameView(context) {
 
@@ -25,13 +28,46 @@ class FlyGame(context: Context) : GameView(context) {
         var done: Boolean = false, var hit: Boolean = false
     )
 
-    /** The gap narrows with the stages: 0.36 .. 0.28 of the fly zone. */
-    private fun gapNow() = GAP - 0.02f * (stage - 1)
+    /** The gap narrows with the stages: 0.46 .. 0.30 of the fly zone. */
+    private fun gapNow() = GAP - 0.04f * (stage - 1)
+
+    /** Seconds between gates: 1.6 .. 1.0. */
+    private fun spacingNow() = 1.6f - 0.15f * (stage - 1)
+
+    /** Largest height change from one gate to the next: 0.25 .. 0.65. */
+    private fun maxJumpNow() = 0.25f + 0.1f * (stage - 1)
+
+    private var lastCenter = 0.5f
+    // A run of gates in a pattern: remaining gates and the step per gate.
+    private var runLeft = 0
+    private var runStep = 0f
+
+    private fun nextCenter(gap: Float): Float {
+        val lo = gap / 2f + 0.04f
+        val hi = 1f - gap / 2f - 0.04f
+        if (runLeft > 0) {
+            runLeft -= 1
+            var c = lastCenter + runStep
+            if (c < lo || c > hi) {
+                runStep = -runStep
+                c = lastCenter + runStep
+            }
+            return c.coerceIn(lo, hi)
+        }
+        if (stage >= 2 && Random.nextFloat() < 0.25f) {
+            // Start a run: a slope (same step) or a wave (step flips at the edge).
+            runLeft = 2 + Random.nextInt(3)
+            runStep = (0.08f + Random.nextFloat() * 0.08f) * (if (Random.nextBoolean()) 1f else -1f)
+            return (lastCenter + runStep).coerceIn(lo, hi)
+        }
+        val jump = maxJumpNow()
+        return (lastCenter + (Random.nextFloat() * 2f - 1f) * jump).coerceIn(lo, hi)
+    }
 
     companion object {
         private const val TOP = 0.26f      // fly zone below the score
         private const val BOTTOM = 0.94f
-        private const val GAP = 0.36f      // fraction of the fly zone
+        private const val GAP = 0.46f      // fraction of the fly zone, stage 1
         private const val GATE_W = 0.045f  // view heights
         private const val SPEED = 0.45f
         private const val EASE = 0.10f     // s, how quickly the glider follows the tilt
@@ -43,7 +79,6 @@ class FlyGame(context: Context) : GameView(context) {
     private var target = 0.5f
     private var streak = 0
     private var nextGateIn = 0f
-    private var nextHigh = true
     private val gates = ArrayList<Gate>()
 
     private val sky = Paint()
@@ -63,7 +98,8 @@ class FlyGame(context: Context) : GameView(context) {
         streak = 0
         gates.clear()
         nextGateIn = 1.5f
-        nextHigh = true
+        lastCenter = 0.5f
+        runLeft = 0
         hitUntil = 0f
     }
 
@@ -82,10 +118,11 @@ class FlyGame(context: Context) : GameView(context) {
         gates.removeAll { it.x < -0.1f }
         nextGateIn -= dt * speedFactor
         if (nextGateIn <= 0f) {
-            val center = if (nextHigh) 0.78f else 0.22f
-            gates.add(Gate(aspect + 0.05f, center, gap = gapNow()))
-            nextHigh = !nextHigh
-            nextGateIn = (repInterval / 2f).coerceIn(0.45f, 1.5f)
+            val gap = gapNow()
+            val center = nextCenter(gap)
+            lastCenter = center
+            gates.add(Gate(aspect + 0.05f, center, gap = gap))
+            nextGateIn = if (runLeft > 0) spacingNow() * 0.55f else spacingNow()
         }
 
         val px = aspect * PLAYER_X

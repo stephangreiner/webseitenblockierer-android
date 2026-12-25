@@ -9,9 +9,10 @@ import android.view.View
 /**
  * Base of the training games ("Ansicht: Spiel"): runs the frame loop, keeps
  * score and record and draws them at the top. Each exercise has its own game:
- * [JumpGame] (squats), [FlyGame] (back extensions), [SnakeGame] (push-ups),
+ * [JumpGame] (squats), [FlyGame] (back extensions), [GlowGame] (push-ups),
  * [ClimbGame] (pull-ups, mainly by ear). Difficulty rises in stages. The training screen feeds the inputs it has:
- * reps ([onRep]), real jumps ([onJump]), tilt ([setLevel]) and taps ([onTap]).
+ * reps ([onRep]), real jumps ([onJump]), turns ([onTurn]), tilt ([setLevel])
+ * and taps ([onTap]).
  */
 abstract class GameView(context: Context) : View(context) {
 
@@ -102,27 +103,38 @@ abstract class GameView(context: Context) : View(context) {
 
     // --- Sounds -----------------------------------------------------------
 
-    /** Collected something: a bright short note. */
-    protected fun soundGood() = sfx.playMidi(88, 0.18f)             // E6
+    // Success sounds are warm and in the middle register; the miss sound is a
+    // short, quiet, dull knock – it should not sound nicer than a success.
 
-    /** Something bigger (hurdle cleared, streak, food): two rising notes. */
+    /** Collected something: a soft, round note. */
+    protected fun soundGood() = sfx.playMidi(76, 0.35f, 0.8f)       // E5
+
+    /** Something bigger (hurdle cleared, streak): a soft rising third + fifth. */
     protected fun soundGreat() {
-        sfx.playMidi(84, 0.2f)                                      // C6
-        postDelayed({ sfx.playMidi(91, 0.3f) }, 90)                 // G6
+        sfx.playMidi(72, 0.4f, 0.8f)                                // C5
+        postDelayed({ sfx.playMidi(76, 0.4f, 0.8f) }, 80)          // E5
+        postDelayed({ sfx.playMidi(79, 0.6f, 0.8f) }, 160)         // G5
     }
 
-    /** Hit an obstacle: a low dull note. */
-    protected fun soundBad() = sfx.playMidi(43, 0.35f)              // G2
+    /** Missed / hit an obstacle: a short, quiet, low knock. */
+    protected fun soundBad() {
+        sfx.playMidi(47, 0.12f, 0.45f)                              // B2
+        postDelayed({ sfx.playMidi(46, 0.14f, 0.35f) }, 70)        // Bb2
+    }
 
     /** A note of the game's own melody. */
     protected fun soundNote(midi: Int, seconds: Float = 0.4f) = sfx.playMidi(midi, seconds)
 
-    /** New stage: a short rising fanfare. */
+    /** A soft count-down tick (e.g. "3, 2, 1" before a hurdle). */
+    protected fun soundTick(last: Boolean) =
+        sfx.playMidi(if (last) 79 else 67, if (last) 0.3f else 0.15f, 0.6f)
+
+    /** New stage: a short, soft rising arpeggio. */
     private fun soundStage() {
-        sfx.playMidi(72, 0.15f)
-        postDelayed({ sfx.playMidi(76, 0.15f) }, 120)
-        postDelayed({ sfx.playMidi(79, 0.15f) }, 240)
-        postDelayed({ sfx.playMidi(84, 0.4f) }, 360)
+        sfx.playMidi(67, 0.25f, 0.7f)
+        postDelayed({ sfx.playMidi(72, 0.25f, 0.7f) }, 130)
+        postDelayed({ sfx.playMidi(76, 0.25f, 0.7f) }, 260)
+        postDelayed({ sfx.playMidi(79, 0.6f, 0.7f) }, 390)
     }
 
     /** A counted rep; [strength] 0..1 from the size of the movement. */
@@ -144,6 +156,9 @@ abstract class GameView(context: Context) : View(context) {
 
     /** A new difficulty stage started. */
     protected open fun onStage(stage: Int) {}
+
+    /** A turn about the vertical (squats: turn jump); + = counter-clockwise. */
+    open fun onTurn(degrees: Float) {}
 
     protected abstract fun reset()
     protected abstract fun update(dt: Float, w: Float, h: Float)

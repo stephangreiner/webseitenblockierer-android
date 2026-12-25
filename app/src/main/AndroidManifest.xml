@@ -8,6 +8,16 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Pull-ups with the phone in the pocket: keep counting with the screen off -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Push-up photos with the front camera (optional) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+
     <!-- Android 11+ package visibility: needed so we can launch a browser with an
          ACTION_VIEW intent to send the user off a blocked page to a neutral page. -->
     <queries>
@@ -76,6 +86,12 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Keeps a pull-up session alive while the screen is off. -->
+        <service
+            android:name=".TrainingService"
+            android:exported="false"
+            android:foregroundServiceType="health" />
 
         <receiver
             android:name=".ReminderReceiver"

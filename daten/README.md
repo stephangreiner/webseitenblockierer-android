@@ -42,6 +42,14 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `2026-12-22_15-16-39_kniebeugen.csv` | Kniebeugen **mit Kippen** | 35 s | 12 | ~25–30 (flach) | Handy flach, Kniebeugen laufen weiter, dabei 4,5–8 s seitlich (Schwerkraft x +7,5, rechte Hand hoch), 9–12 s vor/zurück (y +6,5), 13–15 s (y −4), 16–21 s seitlich andere Seite (x −8,5), 30–34 s seitlich (x +7). Die feste z-Achse zählt im gekippten Zustand kaum (9), entlang der Senkrechten 20. |
 | `2026-12-22_15-17-20_rueckenheber.csv` | Rückenheber **mit Kippen**, Empfindlichkeit „Klein“ | 47 s | 21 | ~23 | Handy anders herum im Querformat (Schwerkraft x −9,8). 0–4 s Aufnehmen, 4–10 s Kippen in Ruhe, ab 14 s Übung, dabei seitlich 17–21 s (y −4,3), 22–25 s (+3,8), 34–37 s (−5,5); Wiederholungen werden währenddessen weiter gezählt. |
 | `2026-12-22_09-03-43_kniebeugen.csv` | Kniebeugen | 82 s | 56 | ~70 | 4–22 s und 34–47 s **Sprungkniebeugen** (16 Sprünge), sonst normal. 59–67 s Pause. |
+| `2026-12-25_12-19-46_kniebeugen.csv` | Kniebeugen (v1.9, Spiel) | 70 s | 72 | – | Noch nicht ausgewertet. Nutzer: Timing im Hürdenlauf nicht intuitiv; Handy teils federnd gehalten. |
+| `2026-12-25_12-21-13_liegestuetze.csv` | Liegestütze (Schlange) | 118 s | 51 | – | Noch nicht ausgewertet. Nutzer: Spiel verleitet zu schnellen, unsauberen Liegestützen. |
+| `2026-12-25_12-34-42_klimmzuege.csv` | Klimmzüge, Handy in der Hosentasche | 65 s | 3 | – | Noch nicht ausgewertet. Lage in der Tasche nur ungefähr senkrecht, Bildschirm meist zum Bein. |
+| `2026-12-25_12-36-25_rueckenheber.csv` | Rückenheber, Steuerversuche | 57 s | 4 | – | Noch nicht ausgewertet. Nutzer: Lenkrad-Drehung (Bildschirm-Ebene) probiert, dazu verschiedene Schrägstellungen. |
+| `2026-12-25_12-42-46_rueckenheber.csv` | Rückenheber, Steuerversuche | 66 s | 1 | – | Noch nicht ausgewertet (siehe oben). |
+| `2026-12-25_12-44-21_klimmzuege.csv` | Klimmzüge, Hosentasche | 60 s | 0 | – | Noch nicht ausgewertet. Sehr klein (nur wenige Sensoren?). |
+| `2026-12-25_12-46-42_kniebeugen.csv` | Kniebeugen, letzter Satz teils Handy senkrecht | 65 s | 72 | – | Noch nicht ausgewertet. Test: senkrecht wie bei Klimmzügen statt flach. |
+| `2026-12-25_12-49-01_klimmzuege.csv` | Klimmzüge, Hosentasche (3. Versuch) | 57 s | 23 | – | Noch nicht ausgewertet. Laut Nutzer der einzige Versuch, der funktionierte. |
 
 ## Erkenntnisse
 

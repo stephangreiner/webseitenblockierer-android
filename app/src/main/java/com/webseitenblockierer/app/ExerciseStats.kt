@@ -15,6 +15,13 @@ class ExerciseStats(context: Context) {
         prefs.edit().putInt(key, prefs.getInt(key, 0) + 1).apply()
     }
 
+    /** Take back [n] reps of today (e.g. miscounted while putting the phone away). */
+    fun decrement(exercise: Exercise, n: Int) {
+        if (n <= 0) return
+        val key = key(Calendar.getInstance(), exercise)
+        prefs.edit().putInt(key, maxOf(0, prefs.getInt(key, 0) - n)).apply()
+    }
+
     /** Reps of [exercise] on [day] (1-based) of [month] (0-based) in [year]. */
     fun get(year: Int, month: Int, day: Int, exercise: Exercise): Int {
         val cal = Calendar.getInstance().apply { set(year, month, day) }

@@ -2,36 +2,89 @@ package com.webseitenblockierer.app
 
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
-import android.os.Handler
-import android.os.Looper
-import kotlin.math.PI
-import kotlin.math.exp
-import kotlin.math.min
-import kotlin.math.sin
+import android.os.Process
 
 /**
- * Small piano-like tone generator, the native counterpart of nur10's
- * audiosynth.js "Standard-Ton". Tones are rendered once and cached.
+ * Plays rep and game sounds. All notes go through one continuous stereo stream
+ * in the phone's own sample rate ([ToneEngine] makes the sound), so they
+ * overlap, ring out and are timed exactly – also on Bluetooth headphones, where
+ * a separate track per note used to be cut off. The stream runs only while
+ * something sounds, plus a few seconds.
  */
 class SynthPlayer {
 
-    companion object {
-        private const val SAMPLE_RATE = 44100
+    /** Play [midi] for [durationSeconds] (then it rings out), after [delaySeconds]. */
+    fun playMidi(
+        midi: Int, durationSeconds: Float, volume: Float = 1f, delaySeconds: Float = 0f
+    ) = Stream.play {
+        it.note(Melody.frequency(midi), durationSeconds, volume, delaySeconds)
     }
 
-    private val cache = HashMap<String, ShortArray>()
-    private val handler = Handler(Looper.getMainLooper())
+    /** A short, soft wooden knock (missed something). */
+    fun playKnock(volume: Float = 0.6f, delaySeconds: Float = 0f) =
+        Stream.play { it.knock(volume, delaySeconds) }
 
-    fun play(note: String, octave: Int = 4, durationSeconds: Float = 0.5f) =
-        playMidi(Melody.midi(note, octave), durationSeconds)
+    /** The one audio stream of the app, shared by all players. */
+    private object Stream {
+        private const val FRAMES = 256
+        private const val IDLE_SECONDS = 8
 
-    fun playMidi(midi: Int, durationSeconds: Float) {
-        val pcm = cache.getOrPut("$midi/$durationSeconds") {
-            render(Melody.frequency(midi), durationSeconds)
+        private val rate = AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC)
+            .takeIf { it in 22050..96000 } ?: 48000
+        private val engine = ToneEngine(rate)
+        private val lock = Any()
+        private var running = false
+
+        fun play(add: (ToneEngine) -> Unit) {
+            synchronized(lock) {
+                add(engine)
+                if (running) return
+                running = true
+            }
+            Thread({ run() }, "Toene").start()
         }
-        try {
-            val track = AudioTrack.Builder()
+
+        private fun run() {
+            var track: AudioTrack? = null
+            var ended = false
+            try {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+                val t = open()
+                track = t
+                t.play()
+                val block = FloatArray(FRAMES * 2)
+                do {
+                    engine.render(block, FRAMES)
+                    val written = t.write(block, 0, block.size, AudioTrack.WRITE_BLOCKING)
+                    if (written >= 0) ended = finished()
+                } while (written >= 0 && !ended)
+            } catch (_: Exception) {
+                // Audio is optional — never let a playback problem break counting.
+            } finally {
+                try {
+                    track?.release()
+                } catch (_: Exception) {
+                }
+                // After an error; when finished normally it is already false and a
+                // new thread may be running.
+                if (!ended) synchronized(lock) { running = false }
+            }
+        }
+
+        /** Long enough silent? Decided under the lock, so no note slips through. */
+        private fun finished(): Boolean = synchronized(lock) {
+            val end = engine.quietFrames > rate.toLong() * IDLE_SECONDS && !engine.hasIncoming()
+            if (end) running = false
+            end
+        }
+
+        private fun open(): AudioTrack {
+            val min = AudioTrack.getMinBufferSize(
+                rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT
+            )
+            return AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_GAME)
@@ -40,33 +93,15 @@ class SynthPlayer {
                 )
                 .setAudioFormat(
                     AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(SAMPLE_RATE)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                        .setSampleRate(rate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                         .build()
                 )
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .setBufferSizeInBytes(pcm.size * 2)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                .setBufferSizeInBytes(maxOf(min, FRAMES * 2 * 4 * 4))
                 .build()
-            track.write(pcm, 0, pcm.size)
-            track.play()
-            handler.postDelayed({ track.release() }, (durationSeconds * 1000).toLong() + 200L)
-        } catch (_: Exception) {
-            // Audio is optional — never let a playback problem break counting.
-        }
-    }
-
-    private fun render(freq: Double, durationSeconds: Float): ShortArray {
-        val count = (SAMPLE_RATE * durationSeconds).toInt()
-        return ShortArray(count) { i ->
-            val t = i.toDouble() / SAMPLE_RATE
-            val attack = min(1.0, t / 0.005)
-            val release = min(1.0, (count - i).toDouble() / (SAMPLE_RATE * 0.02))
-            val w = 2 * PI * freq * t
-            val v = sin(w) * exp(-3.0 * t) +
-                0.5 * sin(2 * w) * exp(-4.0 * t) +
-                0.25 * sin(3 * w) * exp(-6.0 * t)
-            (v * attack * release * 0.35 * Short.MAX_VALUE).toInt().toShort()
         }
     }
 }

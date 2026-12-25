@@ -42,6 +42,20 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `2026-12-22_15-16-39_kniebeugen.csv` | Kniebeugen **mit Kippen** | 35 s | 12 | ~25–30 (flach) | Handy flach, Kniebeugen laufen weiter, dabei 4,5–8 s seitlich (Schwerkraft x +7,5, rechte Hand hoch), 9–12 s vor/zurück (y +6,5), 13–15 s (y −4), 16–21 s seitlich andere Seite (x −8,5), 30–34 s seitlich (x +7). Die feste z-Achse zählt im gekippten Zustand kaum (9), entlang der Senkrechten 20. |
 | `2026-12-22_15-17-20_rueckenheber.csv` | Rückenheber **mit Kippen**, Empfindlichkeit „Klein“ | 47 s | 21 | ~23 | Handy anders herum im Querformat (Schwerkraft x −9,8). 0–4 s Aufnehmen, 4–10 s Kippen in Ruhe, ab 14 s Übung, dabei seitlich 17–21 s (y −4,3), 22–25 s (+3,8), 34–37 s (−5,5); Wiederholungen werden währenddessen weiter gezählt. |
 | `2026-12-22_09-03-43_kniebeugen.csv` | Kniebeugen | 82 s | 56 | ~70 | 4–22 s und 34–47 s **Sprungkniebeugen** (16 Sprünge), sonst normal. 59–67 s Pause. |
+| `2026-12-25_12-19-46_kniebeugen.csv` | Kniebeugen (v1.9, Spiel) | 70 s | 72 | – | Noch nicht ausgewertet. Nutzer: Timing im Hürdenlauf nicht intuitiv; Handy teils federnd gehalten. |
+| `2026-12-25_12-21-13_liegestuetze.csv` | Liegestütze (Schlange) | 118 s | 51 | – | Noch nicht ausgewertet. Nutzer: Spiel verleitet zu schnellen, unsauberen Liegestützen. |
+| `2026-12-25_12-34-42_klimmzuege.csv` | Klimmzüge, Handy in der Hosentasche | 65 s | 3 | – | Noch nicht ausgewertet. Lage in der Tasche nur ungefähr senkrecht, Bildschirm meist zum Bein. |
+| `2026-12-25_12-36-25_rueckenheber.csv` | Rückenheber, Steuerversuche | 57 s | 4 | – | Noch nicht ausgewertet. Nutzer: Lenkrad-Drehung (Bildschirm-Ebene) probiert, dazu verschiedene Schrägstellungen. |
+| `2026-12-25_12-42-46_rueckenheber.csv` | Rückenheber, Steuerversuche | 66 s | 1 | – | Noch nicht ausgewertet (siehe oben). |
+| `2026-12-25_12-44-21_klimmzuege.csv` | Klimmzüge, Hosentasche | 60 s | 0 | – | Noch nicht ausgewertet. Sehr klein (nur wenige Sensoren?). |
+| `2026-12-25_12-46-42_kniebeugen.csv` | Kniebeugen, letzter Satz teils Handy senkrecht | 65 s | 72 | – | Noch nicht ausgewertet. Test: senkrecht wie bei Klimmzügen statt flach. |
+| `2026-12-25_12-49-01_klimmzuege.csv` | Klimmzüge, Hosentasche (3. Versuch) | 57 s | 23 | – | Noch nicht ausgewertet. Laut Nutzer der einzige Versuch, der funktionierte. |
+| `2026-12-25_12-58-06_klimmzuege.csv` | Klimmzüge, Hosentasche, Bildschirm an | 54 s | 13 | ~3–7 (Nutzer, ermüdet) | Noch nicht ausgewertet. Bildschirm bewusst angeschaltet gelassen. App zählt deutlich zu viel. |
+| `2026-12-25_13-00-22_klimmzuege.csv` | Klimmzüge, Hosentasche, Bildschirm an | 59 s | 13 | ~3–7 (Nutzer, ermüdet) | Noch nicht ausgewertet (wie oben). App zählt deutlich zu viel. |
+| `2026-12-25_14-23-56_klimmzuege.csv` | Klimmzüge, rechte Hosentasche, jeweils kurze Pause zwischen den Klimmzügen | 74 s | 32 | 10–11 (Nutzer) | Noch nicht ausgewertet. App zählt etwa dreifach. |
+| `2026-12-25_13-40-07_kniebeugen.csv` | Teil 1: Kniebeugen mit Sprüngen, bei jedem Sprung 90° gegen den Uhrzeigersinn gedreht (Handy flach). Teil 2: keine Kniebeugen, Handy ausgestreckt vor sich, leichtes Wippen aus den Waden (Seilspringen, Wadentraining) | 97 s | 127 | – | Noch nicht ausgewertet. Ideen: Drehung beim Sprung als Spielsteuerung; Wadenwippen als mögliche neue Übung. Die 127 umfassen beide Teile. Wippen nacheinander mit Handy: Arm ausgestreckt vorn → ausgestreckt rechts → ausgestreckt links → an der Brust. Nutzer: Zählen beim Wippen wenig sinnvoll (kein klares „sauberes Wippen“, der Arm gleicht die Schwingung aus); ausgestreckt ist anstrengender. |
+| `2026-12-25_14-33-55_kniebeugen.csv` | Kniebeugen mit Sprüngen und **180°-Drehungen**: zuerst im Uhrzeigersinn, dann 1–2 gegen den Uhrzeigersinn (Handy flach) | 56 s | 49 | – | Noch nicht ausgewertet. Ergänzt die 90°-Aufnahme 13-40 (Drehung als Spielsteuerung). |
+| `2026-12-25_14-37-21_kniebeugen.csv` | Kniebeugen, drei Teile: (1) tiefes Wippen ganz unten (gute Ausgangslage vor Sprüngen; sonst geht der Nutzer meist nicht so tief), (2) etwa ein 180°-Sprung, (3) Sprünge mit jeweils einem Wipper dazwischen (guter Rhythmus) | 52 s | 52 | – | Noch nicht ausgewertet. |
 
 ## Erkenntnisse
 
@@ -60,6 +74,74 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
   ~1–2 m/s² (~6–10°). Mit mitlaufendem Bereich (Hüllkurve, τ = 4 s) ergibt das
   eine gut steuerbare Höhe 0…1 → Flugspiel „Tore“. Welche Richtung „oben“ ist,
   ist noch nicht bestätigt (Schalter „Spiel: umgekehrt“).
+- **Umgesetzt in 2.0:** Taschen-Logik und Vordergrunddienst für Klimmzüge,
+  Drehsprung-Erkennung (Prüfskript zeigt in den normalen Kniebeugen-Runden
+  keine Fehlerkennung), Hürden nach Wiederholungen, Lenkrad beim Rückenheber,
+  Glühwürmchen-Spiel und Fotos bei Liegestützen, Annäherungssensor (`prox`)
+  in der Aufzeichnung.
+- **Sprünge entlang der Senkrechten (2.0):** Bei Drehsprüngen verfälscht die
+  Drehung die Gesamtbeschleunigung, deshalb gingen Sprünge verloren oder
+  wurden erst beim Nachfedern gemeldet. Jetzt zählt die Beschleunigung entlang
+  der Schwerkraft: unter 1,0 m/s² für mindestens 0,12 s, danach 0,5 s Pause.
+- **Entscheidungen des Nutzers nach der Sichtung (25.12.):**
+  - Rückenheber: Die Abschnitte mit kleinen Neigungen waren reines Spielen.
+    Im Spielmodus hat das Spiel Vorrang vor dem Zählen. Steuerung künftig über
+    **Lenkrad** (Drehen in der Bildschirmebene) für die Höhe, Neigung als
+    Auswahl. Tempo zusätzlich probieren. Tore: erst leicht, dann schwerer, mehr
+    Abwechslung statt strenges Hoch/Tief (der richtige Rhythmus reicht bisher).
+    Erfolgston angenehmer (bisher klingt das Reißen fast schöner).
+  - Klimmzüge: Bei ausgeschaltetem Bildschirm weiterzählen. Die Zählung beim
+    Selbstmachen ist ungefähr richtig. Der Ton beim vollendeten Klimmzug und
+    allgemein der Wiederholungston aller Übungen soll schöner werden.
+  - Kniebeugen: ~90°-Drehsprünge ins Spiel; wie genau gedreht werden muss,
+    klärt eine weitere Aufnahme. Hürden-Timing nach Wiederholungen statt nach
+    Zeit. Senkrecht halten bleibt außen vor.
+  - Liegestütze: kein Quiz. Stattdessen ein ruhiges Spiel mit schöner Grafik,
+    bei dem Timing statt Geschwindigkeit zählt. Kamera bzw. Annäherungssensor
+    sind Idee (Meinung von Claude gefragt).
+  - Wadenwippen vorerst weglassen.
+- **Sichtung 25.12. (alle Aufnahmen ab 12-19):**
+  - *Klimmzüge in der Tasche:* Bei ausgeschaltetem Bildschirm kommen nur ~5
+    statt ~50 Messwerte/s an (12-34, 12-44) → keine Zählung möglich ohne
+    Vordergrunddienst. Mit Bildschirm an sind die Klimmzüge selbst gut sichtbar
+    (Senkrechte und Schwerkraft z, der Oberschenkel kippt bei jedem Zug um
+    ~±5 m/s²) und werden fast richtig gezählt. Die Überzählung kommt vom
+    Einstecken (erste 5–10 s) und Herausnehmen (letzte 5–10 s): Gyroskop dann
+    3–8 rad/s, beim Klimmzug selbst < 3. Simulation „erst zählen, wenn das
+    Handy 1,5 s ruhig ist (Gyro < 0,5); beim ersten Ruck > 4,5 rad/s aufhören
+    und die Zählungen der letzten 1,5 s streichen“: 14-23 32 → 12 (Nutzer
+    10–11), 12-58 13 → 5 und 13-00 13 → 5 (Nutzer 3–7), 12-49 23 → 8.
+  - *Drehsprünge:* Drehrate um die Senkrechte (Gyro projiziert auf die
+    Schwerkraft) zeigt jede Drehung klar: 90° gemessen 71–104°, 180° gemessen
+    156–194°, Dauer ~0,9–1,3 s. Vorzeichen trennt die Richtung (+ = gegen den
+    Uhrzeigersinn laut Aufnahme 13-40; in 14-33 sind die ersten 5 ebenfalls +,
+    die letzten 2 −). Drehsprünge werden von der Freifall-Erkennung oft nicht
+    erfasst (14-33: 7 Drehungen, 3 Sprünge) → Drehung als eigenes Ereignis
+    erkennen. Armwechsel beim Wadenwippen erzeugen ebenfalls ±60–130°.
+  - *Kniebeugen senkrecht gehalten* (12-46 ab 35 s): Zählung entlang der
+    Senkrechten funktioniert genauso wie flach.
+  - *Wadenwippen* (13-40 ab 60 s): gleichmäßig ~2,5 Hz; Ausschlag der
+    Senkrechten ±3–5 m/s² mit ausgestrecktem Arm, ±12 an der Brust → nach Zeit
+    statt Wiederholungen messen (Dauer mit periodischem Wippen).
+  - *Liegestütze* (12-21): Abstände 1,3 s (1. Satz) → 1,1 s → 1,0 s; das Spiel
+    treibt das Tempo hoch (Nutzer: unsauber).
+  - *Rückenheber:* Lenkrad-Drehung in der Bildschirmebene = Schwerkraft y,
+    gehaltene Stellungen ±5,5…8,5 gut haltbar (12-42, 3–26 s). In 12-36 (3–26 s)
+    und 12-42 (26–62 s) sind regelmäßige kleine Neigungsschwankungen zu sehen,
+    die kaum gezählt wurden (4 bzw. 1); offen, ob das echte Rückenheber waren.
+    Zählen über die Neigung (Schwerkraft z, mitlaufende Schwellen) brachte in
+    08-50 nur 61–73 statt 95 → bisherige Zählung bleibt.
+- **Ziel für Klimmzüge (Nutzerwunsch):** Handy in der **rechten Hosentasche**,
+  zwischen den Klimmzügen jeweils eine kurze Pause. Darauf soll die Zählung
+  der nächsten Version ausgelegt werden.
+  Außerdem: **bei Klimmzügen (nur dort) bei ausgeschaltetem Bildschirm
+  weiterzählen.** Bisher kommen dann kaum Sensordaten an (Aufnahmen 12-34 und
+  12-44). Technisch: Zählung in einen Vordergrunddienst mit Benachrichtigung
+  und Partial-Wake-Lock verlegen.
+- **Klimmzüge in der Hosentasche (25.12., noch nicht ausgewertet):** Ablauf
+  jeweils: Start in der App → Handy einstecken (die App zählt dabei schon
+  hörbar mit) → kurze Pause → Klimmzüge. Ein Teil der Überzählung stammt also
+  vom Einstecken. Bei ausgeschaltetem Bildschirm kamen kaum Sensordaten an.
 - **Steuerbewegungen Rückenheber:** Seitliches Kippen (Schwerkraft y) ist sauber
   von der Übung getrennt: während echter Rückenheber bleibt y zwischen −1,0 und
   +0,5 (1.–99. Perzentil), bewusstes Kippen erreicht ±5,5…7 (~35–45°). Schwelle

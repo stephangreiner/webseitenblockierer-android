@@ -1,6 +1,8 @@
 package com.webseitenblockierer.app
 
 import android.accessibilityservice.AccessibilityService
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -64,6 +66,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         store = BlockStore(this)
         overlay = OverlayManager(this)
+        overlay.onExpired = ::onFreeWindowExpired
         ReminderScheduler.schedule(this)
     }
 
@@ -106,9 +109,61 @@ class BlockerAccessibilityService : AccessibilityService() {
         handleHost(host, pkg, isApp = false)
     }
 
-    /** Show the block, the countdown or nothing for [host], shown in [pkg]. */
-    private fun handleHost(host: String, pkg: String, isApp: Boolean) {
-        val blocked = store.isHostBlocked(host)
+    /**
+     * The free window ran out. During a full-screen video there may be no event
+     * for minutes, so look at the screen now instead of waiting for the next one.
+     */
+    private fun onFreeWindowExpired(site: String) {
+        val root = rootInActiveWindow ?: return
+        val pkg = root.packageName?.toString() ?: return
+        val appHost = appHosts[pkg]
+        if (appHost != null) {
+            handleHost(appHost, pkg, isApp = true)
+        } else if (pkg in browserPackages && !isAddressBarBeingEdited(root, pkg)) {
+            val host = extractUrl(root, pkg)?.let { hostFromText(it) }
+            // No address bar at all (full-screen video): still the same page.
+            if (host != null) handleHost(host, pkg, isApp = false)
+            else if (!hasAddressBar(root, pkg)) handleHost(site, pkg, isApp = false)
+        }
+    }
+
+    private fun hasAddressBar(root: AccessibilityNodeInfo, pkg: String): Boolean {
+        val id = urlBarIds.firstOrNull { it.startsWith("$pkg:") } ?: return true
+        return !root.findAccessibilityNodeInfosByViewId(id).isNullOrEmpty()
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    /**
+     * Only browsers and blocked apps send events to this service (see
+     * accessibility_service_config.xml), so leaving them is not announced. While
+     * something is shown, check once a second whether another app is in front.
+     */
+    private val watchFront = object : Runnable {
+        override fun run() {
+            if (!overlay.isShowing && !overlay.isCountingDown) return
+            val front = rootInActiveWindow?.packageName?.toString()
+            if (front != null && front != packageName && front != "com.android.systemui" &&
+                front !in browserPackages && front !in appHosts
+            ) {
+                overlay.removeAll()
+                return
+            }
+            handler.postDelayed(this, 1000L)
+        }
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(watchFront)
+        if (::overlay.isInitialized) overlay.removeAll()
+        super.onDestroy()
+    }
+
+    /** Show the block, the countdown or nothing for [shownHost], shown in [pkg]. */
+    private fun handleHost(shownHost: String, pkg: String, isApp: Boolean) {
+        val site = store.blockedSiteFor(shownHost)
+        val host = site ?: shownHost
+        val blocked = site != null
         val allowed = store.isCurrentlyAllowed(host)
 
         when {
@@ -133,6 +188,8 @@ class BlockerAccessibilityService : AccessibilityService() {
                 if (overlay.isShowing) overlay.remove()
             }
         }
+        handler.removeCallbacks(watchFront)
+        if (overlay.isShowing || overlay.isCountingDown) handler.postDelayed(watchFront, 1000L)
     }
 
     override fun onInterrupt() {}

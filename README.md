@@ -56,30 +56,50 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
 - **Ansicht** (Dropdown): „Zahl", „Bilder" – alle 10 Wiederholungen
   erscheint ein zufälliges eigenes Bild (Knopf „Bilder verwalten…" darunter zum Hinzufügen und
   Löschen) – oder **„Spiel"**, je Übung ein eigenes:
-  - *Kniebeugen – Hürdenlauf:* jede Kniebeuge ein kleiner
-    Hopser für die niedrigen Sterne; ein **echter Sprung** (erkannt am freien
-    Fall des Handys) ist ein großer Sprung über Hürden, je länger in der Luft,
-    desto höher.
-  - *Rückenheber – Tore:* Die Neigung des Handys steuert die Flughöhe; durch
-    abwechselnd hohe und tiefe Tore im eigenen Rhythmus fliegen, Serien geben
-    bis ×5 Punkte. „Spiel: umgekehrt" tauscht oben und unten.
-  - *Liegestütze – Schlange:* Jeder Nasen-Tap bewegt die Schlange einen Schritt
-    zur angetippten Stelle; Futter lässt sie wachsen.
-  - **Klimmzüge – Tonleiter-Gipfel** (vor allem zum Hören): jeder Klimmzug
+  - *Kniebeugen – Hürdenlauf:* jede Kniebeuge ein kleiner Hopser für die
+    niedrigen Sterne. Hürden kommen nach einer Zahl Kniebeugen (8, mit den
+    Stufen bis 4): die letzten drei zählen hörbar herunter („3, 2, 1"), jede
+    rückt die Hürde näher, dann wartet sie, bis ein **echter Sprung** (erkannt
+    am freien Fall des Handys) die Kugel darüber trägt – Sprung gleich bei „0"
+    = „Perfekt". Jede dritte Hürde ist eine **Dreh-Hürde** (↻): ein
+    Drehsprung (~90°) darüber gibt +5.
+  - *Rückenheber – Tore:* Höhe per **Lenkrad** (Handy in der Bildschirmebene
+    drehen, rechte Seite hoch = steigen) oder per Neigung (Knopf „Steuerung");
+    beim Lenkrad steuert die Neigung vor/zurück das Tempo. Tore anfangs breit
+    und nah der Mitte, mit den Stufen enger, schneller und mit Serien (Rampe,
+    Welle). Serien durch Tore geben bis ×5 Punkte. „Spiel: umgekehrt" tauscht
+    oben und unten. Im Spiel hat das Spiel Vorrang vor dem Zählen.
+  - *Liegestütze – Glühwürmchen:* ruhige Nachtszene; ein Glühwürmchen leuchtet
+    langsam auf. Mit der Nase antippen, während es leuchtet, fängt es – Timing
+    statt Tempo: zu früh angetippt erschrickt es und beginnt von vorn. Jeder
+    Fang in Folge spielt den nächsten Ton einer Pentatonik.
+  - *Klimmzüge – Tonleiter-Gipfel* (vor allem zum Hören): jeder Klimmzug
     eine Stufe und der nächste Ton einer steigenden Tonleiter; im gewohnten
     Takt klingt eine Quinte mit (+1 Punkt); nach 8 Stufen Gipfel-Akkord, der
     nächste Berg einen Ganzton höher.
-  - **Töne** bei Sternen, Toren, Futter (hell) und Hindernissen (dumpf).
-  - **Steigende Schwierigkeit**: alle 30 s eine neue Stufe (bis 5) – schneller,
-    dichtere Hürden, engere Tore, Felsen im Schlangenfeld.
-  - **Lenkrad** (Kniebeugen, Rückenheber): seitlich kippen steuert das Tempo –
-    rechte Seite tiefer = Turbo (Punkte ×2), rechte Seite höher = Bremse.
+  - **Töne**: ein weiches Instrument zwischen Filz-Klavier und Marimba, in
+    Stereo mit etwas Raumklang; Töne klingen aus, statt abzubrechen. Erfolge in
+    Folge laufen eine Tonleiter hinauf und hinunter, Fehler sind ein kurzes
+    leises Klopfen (`ToneEngine.kt`).
+  - **Steigende Schwierigkeit**: alle 30 s eine neue Stufe (bis 5).
+  - **Tempo** (Kniebeugen seitlich kippen, Rückenheber je nach Steuerung):
+    Turbo (Punkte ×2) oder Bremse.
   - Rekord pro Übung.
 - **Zählung**: Schmitt-Trigger (Zustand wechselt erst jenseits der oberen bzw.
   unteren Schwelle, Zittern dazwischen zählt nicht), mindestens 0,3 s zwischen
   zwei Wiederholungen. Kniebeugen und Klimmzüge messen entlang der echten
   Senkrechten (Schwerkraftsensor), zählen also auch bei schräg gehaltenem Handy.
   An aufgezeichneten Runden geprüft (siehe `daten/`).
+- **Klimmzüge mit dem Handy in der Hosentasche:** Die Zählung läuft bei
+  ausgeschaltetem Bildschirm weiter (Benachrichtigung „Klimmzüge laufen").
+  In der Tasche geht der Bildschirm von selbst aus (wie beim Telefonieren).
+  Gezählt wird erst, wenn das Handy kurz ruhig liegt (zwei leise Töne =
+  bereit); beim Herausnehmen hört die Zählung auf und nimmt die Wiederholungen
+  der letzten 1,5 s zurück.
+- **Liegestütz-Fotos** (Dropdown „Fotos", nur bei Liegestützen): bei jedem 10.
+  Liegestütz ein Foto mit der Frontkamera in der oberen Position (der
+  Annäherungssensor prüft, dass das Gesicht weit weg ist). Teilen und Löschen
+  im selben Dropdown.
 - Statistik pro Tag und Monat.
 - **Aufzeichnung** (Dropdown auf dem Startbildschirm: Aus / An / Teilen… /
   Löschen…): speichert pro Trainingsrunde alle Sensordaten als CSV und teilt sie

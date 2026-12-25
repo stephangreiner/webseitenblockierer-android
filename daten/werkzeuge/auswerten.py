@@ -6,7 +6,9 @@ Spielt die Zähl- und Spiel-Logik der App an aufgezeichneten Runden nach.
 
 Pro Datei: Übung, Dauer, Wiederholungen laut App (rep-Zeilen) und laut aktueller
 Logik (RepCounter als Schmitt-Trigger, wie in TrainingActivity/RepCounter.kt),
-dazu bei Kniebeugen die erkannten echten Sprünge (Freier Fall) und bei
+dazu bei Kniebeugen die erkannten echten Sprünge (Freier Fall) und Drehungen,
+bei Klimmzügen die Zählung mit Taschen-Logik (erst zählen, wenn das Handy ruhig
+liegt; beim Herausnehmen aufhören und die letzten 1,5 s streichen) und bei
 Rückenhebern die Spannweite der Neigung (Schwerkraft z). Nur Standardbibliothek.
 
 Die Konstanten unten müssen zu denen in der App passen.
@@ -22,7 +24,10 @@ SMOOTH_TAU = 0.04                     # Kniebeugen/Klimmzüge
 RH_SMOOTH_TAU, RH_BASELINE_TAU = 0.06, 5.0
 RH_DELTA = 2.0                        # Empfindlichkeit "Normal"
 STEER = {"Kniebeugen": (3.5, 7.0), "Rückenheber": (1.5, 4.5)}  # Lenkrad: tot, voll
-JUMP_SMOOTH_TAU, JUMP_FREE_FALL, JUMP_LANDED, JUMP_MIN_FLIGHT = 0.04, 3.5, 6.0, 0.12
+JUMP_SMOOTH_TAU, JUMP_FREE_FALL, JUMP_LANDED, JUMP_MIN_FLIGHT = 0.04, 1.0, 6.0, 0.12
+JUMP_PAUSE = 0.5                      # Nachfedern nach der Landung ist kein Sprung
+TURN_TAU, TURN_START, TURN_END, TURN_MIN_DEG = 0.05, 1.5, 0.3, 60.0
+POCKET_STILL, POCKET_STILL_S, POCKET_HANDLING, POCKET_RETRACT_S = 0.5, 1.5, 4.5, 1.5
 AXIS = {"Kniebeugen": 2, "Klimmzüge": 1, "Rückenheber": 0}
 SQUAT_STYLE = {"Kniebeugen": True, "Klimmzüge": False, "Rückenheber": False}
 
@@ -104,12 +109,12 @@ def analyse(path):
             s += (v - s) * dt / (SMOOTH_TAU + dt)
             c.value(t, s, G - DELTA[ex], G + DELTA[ex])
         if ex == "Kniebeugen":
-            mag = math.sqrt(sum(x * x for x in row[1:4]))
-            jm = mag if jm is None else jm + (mag - jm) * dt / (JUMP_SMOOTH_TAU + dt)
+            jm = v if jm is None else jm + (v - jm) * dt / (JUMP_SMOOTH_TAU + dt)
             if jm < JUMP_FREE_FALL:
                 air = t if air is None else air
             elif jm >= JUMP_LANDED and air is not None:
-                if t - air >= JUMP_MIN_FLIGHT:
+                if t - air >= JUMP_MIN_FLIGHT and (
+                        not jumps or air + JUMP_MIN_FLIGHT - sum(jumps[-1]) >= JUMP_PAUSE):
                     jumps.append((air, t - air))
                 air = None
     gaps = [b2 - a for a, b2 in zip(c.reps, c.reps[1:])]
@@ -118,6 +123,12 @@ def analyse(path):
     if ex == "Kniebeugen":
         print(f"  Echte Sprünge: {len(jumps)}" + (
             "  Flugzeiten (ms): " + ", ".join(str(int(d * 1000)) for _, d in jumps) if jumps else ""))
+        tr = turns(rows)
+        if tr:
+            print("  Drehungen: " + ", ".join(f"{t:.1f} s {d:+.0f}°" for t, d in tr))
+    if ex == "Klimmzüge":
+        kept = pocket(rows, c.reps)
+        print(f"  mit Taschen-Logik: {len(kept)}")
     if ex == "Rückenheber" and "grav" in rows:
         z = sorted(r[3] for r in rows["grav"])
         print(f"  Neigung (Schwerkraft z) 5–95 %: {z[len(z) // 20]:.2f} … {z[len(z) * 19 // 20]:.2f} m/s²")
@@ -132,6 +143,71 @@ def analyse(path):
         brake = sum(1 for x in side if x < -dead) / len(side) * dur_g
         print(f"  Lenkrad: Turbo {turbo:.1f} s, Bremse {brake:.1f} s "
               f"(seitlich min {min(side):.1f}, max {max(side):.1f} m/s²)")
+
+
+def grav_at(grav, t, i):
+    while i + 1 < len(grav) and grav[i + 1][0] <= t:
+        i += 1
+    return i
+
+
+def turns(rows):
+    """Drehungen um die Senkrechte wie TrainingActivity.detectTurn (Grad, + = gegen den Uhrzeigersinn)."""
+    grav, gyro = rows.get("grav", []), rows.get("gyro", [])
+    out, gi, ys, ang, peak, prev = [], 0, 0.0, 0.0, 0.0, None
+    for row in gyro:
+        t = row[0]
+        gi = grav_at(grav, t, gi)
+        if not grav or grav[gi][0] > t:
+            continue
+        g = grav[gi][1:4]
+        n = math.sqrt(sum(x * x for x in g))
+        yaw = sum(a * b for a, b in zip(row[1:4], g)) / n
+        dt = 0.01 if prev is None else min(0.2, max(0.001, t - prev))
+        prev = t
+        ys += (yaw - ys) * dt / (TURN_TAU + dt)
+        if abs(ys) > TURN_END:
+            ang += yaw * dt
+            peak = max(peak, abs(ys))
+        elif ang:
+            deg = math.degrees(ang)
+            if peak > TURN_START and abs(deg) > TURN_MIN_DEG:
+                out.append((t, deg))
+            ang = peak = 0.0
+    return out
+
+
+def pocket(rows, reps):
+    """Klimmzüge in der Tasche wie TrainingActivity.pocketGate: gültige Wiederholungen."""
+    gyro = rows.get("gyro", [])
+    if not gyro:
+        return reps
+    events, armed, still = [], False, None
+    for row in gyro:
+        t = row[0]
+        n = math.sqrt(sum(x * x for x in row[1:4]))
+        if armed:
+            if n > POCKET_HANDLING:
+                armed, still = False, None
+                events.append(("aus", t))
+        elif n < POCKET_STILL:
+            still = t if still is None else still
+            if t - still > POCKET_STILL_S:
+                armed = True
+                events.append(("an", t))
+        else:
+            still = None
+    kept, on, k = [], False, 0
+    for r in reps:
+        while k < len(events) and events[k][1] <= r:
+            on = events[k][0] == "an"
+            k += 1
+        if on:
+            # Zurückgenommen, wenn kurz danach der Ruck beim Herausnehmen kommt.
+            nxt = events[k] if k < len(events) else None
+            if not (nxt and nxt[0] == "aus" and nxt[1] - r <= POCKET_RETRACT_S):
+                kept.append(r)
+    return kept
 
 
 if __name__ == "__main__":

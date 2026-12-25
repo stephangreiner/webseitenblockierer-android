@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
@@ -91,11 +92,38 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         private const val TILT_ENVELOPE_TAU = 4f  // s
         private const val TILT_MIN_RANGE = 0.8f   // m/s² of gravity, ~5°
         private const val KEY_RH_INVERT = "rueckenheber_spiel_umgekehrt"
-        // Squat game: real jumps, detected as free fall (tuned on recordings).
+        // Squat game: real jumps, detected as free fall along the vertical (tuned
+        // on recordings). Along the vertical and not the total, because in a turn
+        // jump the rotation itself presses on the sensor.
         private const val JUMP_SMOOTH_TAU = 0.04f
-        private const val JUMP_FREE_FALL = 3.5f   // m/s²
+        private const val JUMP_FREE_FALL = 1.0f   // m/s²
         private const val JUMP_LANDED = 6f
         private const val JUMP_MIN_FLIGHT = 0.12f // s
+        private const val JUMP_PAUSE = 0.5f       // s, the bounce after landing is no jump
+        // Squat game: turn jumps, from the rotation about the vertical (gyroscope
+        // projected on gravity). Recorded: 90° turns measure 71–104°, 180° turns
+        // 156–194°, ~1 s long, peak > 3 rad/s.
+        private const val TURN_TAU = 0.05f
+        private const val TURN_START = 1.5f       // rad/s, peak needed
+        private const val TURN_END = 0.3f         // rad/s, turn over
+        private const val TURN_MIN_DEG = 60f
+        // Pull-ups in the trouser pocket: count only once the phone has been still
+        // for a moment, pause at the first jolt (taking it out) and take back the
+        // reps of the last 1.5 s. Recorded: handling 3–8 rad/s, pull-ups < 3.
+        private const val POCKET_STILL = 0.5f     // rad/s
+        private const val POCKET_STILL_NANOS = 1_500_000_000L
+        private const val POCKET_HANDLING = 4.5f  // rad/s
+        private const val POCKET_RETRACT_MS = 1500L
+        // Back-extension game, steering wheel: turning the phone in the screen
+        // plane (gravity across the screen). Held positions in the recordings
+        // reach 5.5–8.5 m/s², so ±5.5 is the full range. Speed then comes from
+        // the forward/back tilt.
+        private const val WHEEL_FULL = 5.5f
+        private const val SPEED_TILT_DEAD = 2.5f
+        private const val SPEED_TILT_FULL = 5.5f
+        private const val KEY_RH_WHEEL = "rueckenheber_lenkrad"
+        private const val KEY_PHOTOS = "liegestuetz_fotos"
+        private const val REQUEST_CAMERA = 2
     }
 
     private lateinit var credit: CreditStore
@@ -143,6 +171,23 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private val gravity = FloatArray(3)
     private var hasGravity = false
     private var airborneSince = 0L
+    private var lastFlightNanos = 0L
+    private var inFlight = false
+    // Turn jumps (squat game)
+    private var lastGyroNanos = 0L
+    private var yawSmoothed = 0f
+    private var turnAngle = 0f
+    private var turnPeak = 0f
+    // Pull-ups in the pocket
+    private var pocketArmed = true
+    private var stillSince = 0L
+    private val repTimes = ArrayDeque<Long>()
+    // Push-ups: proximity (face near the screen) and photos
+    private var proximityNear = false
+    private var photos: PushupPhotos? = null
+    private var photosOn = false
+    private var sessionStamp = ""
+    private var rhWheel = true
 
     // Setup views
     private lateinit var setupRoot: View
@@ -153,6 +198,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var pieceSpinner: Spinner
     private var pieceKeys: List<String> = emptyList()
     private lateinit var loggingSpinner: Spinner
+    private lateinit var photosSpinner: Spinner
+    private lateinit var photosRow: View
     private lateinit var manageImagesButton: Button
     private lateinit var manageSongsButton: Button
 
@@ -169,12 +216,17 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var rhSmallButton: Button
     private lateinit var rhCurveButton: Button
     private lateinit var rhInvertButton: Button
+    private lateinit var rhWheelButton: Button
 
     private val timerTick = object : Runnable {
         override fun run() {
             if (!active) return
             val elapsed = (SystemClock.elapsedRealtime() - startedAt) / 1000
-            timerText.text = String.format(Locale.US, "%02d:%02d", elapsed / 60, elapsed % 60)
+            val clock = String.format(Locale.US, "%02d:%02d", elapsed / 60, elapsed % 60)
+            timerText.text = if (exercise == Exercise.KLIMMZUEGE && !pocketArmed) {
+                clock + "  " + getString(R.string.pocket_wait)
+            } else clock
+            handler.removeCallbacks(this)
             handler.postDelayed(this, 1000L)
         }
     }
@@ -200,6 +252,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         rhSmall = prefs.getBoolean(KEY_RH_SMALL, false)
         rhCurve = prefs.getBoolean(KEY_RH_CURVE, false)
         rhInvert = prefs.getBoolean(KEY_RH_INVERT, false)
+        rhWheel = prefs.getBoolean(KEY_RH_WHEEL, true)
+        photosOn = prefs.getBoolean(KEY_PHOTOS, false) && hasCamera()
 
         setupRoot = buildSetupView()
         activeRoot = buildActiveView()
@@ -244,12 +298,18 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onPause() {
         super.onPause()
+        // Pull-ups go on with the screen off (phone in the pocket), kept alive by
+        // TrainingService; everything else pauses.
+        if (active && exercise == Exercise.KLIMMZUEGE) return
         sensorManager.unregisterListener(this)
         music.pause()
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        TrainingService.stop(this)
+        screenOffInPocket(false)
+        photos?.close()
         logger.stop()
         music.release()
         super.onDestroy()
@@ -388,6 +448,11 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             setPadding(0, dp(20), 0, dp(6))
         })
 
+        // Push-up photos: off / every 10th / share… / delete… (push-ups only).
+        photosSpinner = Spinner(this)
+        photosRow = labeledRow(getString(R.string.photos_label), photosSpinner)
+        column.addView(photosRow)
+
         return ScrollView(this).apply {
             isFillViewport = true
             addView(column)
@@ -502,6 +567,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         renderExercise()
         renderPieces()
         renderLogging()
+        renderPhotos()
         refreshCredit()
     }
 
@@ -553,7 +619,83 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    private fun hasCamera() = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)
+
+    private fun cameraAllowed() =
+        checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    private fun renderPhotos() {
+        val files = PushupPhotos.files(this).size
+        val entries = listOf(
+            getString(R.string.photos_off), getString(R.string.photos_on),
+            getString(R.string.photos_share_entry, files), getString(R.string.photos_delete_entry)
+        )
+        val current = if (photosOn) 1 else 0
+        photosSpinner.onItemSelectedListener = null
+        photosSpinner.adapter =
+            ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, entries)
+        photosSpinner.setSelection(current, false)
+        photosSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                when (pos) {
+                    0 -> if (photosOn) setPhotos(false)
+                    1 -> if (!photosOn) {
+                        if (!hasCamera()) {
+                            photosSpinner.setSelection(0, false)
+                            Toast.makeText(this@TrainingActivity, R.string.photos_denied, Toast.LENGTH_LONG).show()
+                        } else if (cameraAllowed()) {
+                            setPhotos(true)
+                        } else {
+                            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
+                        }
+                    }
+                    2 -> {
+                        photosSpinner.setSelection(current, false)
+                        val shared = try {
+                            PushupPhotos.share(this@TrainingActivity)
+                        } catch (_: Exception) {
+                            false
+                        }
+                        if (!shared) {
+                            Toast.makeText(this@TrainingActivity, R.string.photos_none, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    3 -> {
+                        photosSpinner.setSelection(current, false)
+                        androidx.appcompat.app.AlertDialog.Builder(this@TrainingActivity)
+                            .setMessage(R.string.photos_delete_confirm)
+                            .setPositiveButton(R.string.delete) { _, _ ->
+                                PushupPhotos.deleteAll(this@TrainingActivity)
+                                renderPhotos()
+                            }
+                            .setNegativeButton(R.string.cancel, null)
+                            .show()
+                    }
+                }
+            }
+
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+    }
+
+    private fun setPhotos(on: Boolean) {
+        photosOn = on
+        prefs.edit().putBoolean(KEY_PHOTOS, on).apply()
+        renderPhotos()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_CAMERA) return
+        val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        if (!granted) Toast.makeText(this, R.string.photos_denied, Toast.LENGTH_LONG).show()
+        setPhotos(granted)
+    }
+
     private fun renderExercise() {
+        photosRow.visibility = if (exercise == Exercise.LIEGESTUETZE) View.VISIBLE else View.GONE
         startIcon.setImageResource(exercise.iconRes)
         startLabel.text = getString(R.string.start_button, exercise.label)
         startButton.background = Ui.rounded(exercise.color, dp(24).toFloat())
@@ -582,7 +724,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             gravity = Gravity.CENTER
             setShadowLayer(12f, 0f, 0f, Color.WHITE)
             // Push-ups: tap anywhere (nose on the screen) to count; in the game the
-            // spot of the tap steers the snake.
+            // spot of the tap catches the firefly.
             setOnTouchListener { view, e ->
                 if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN && !exercise.usesSensor) {
                     game?.onTap(e.x, e.y)
@@ -641,8 +783,17 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             prefs.edit().putBoolean(KEY_RH_INVERT, rhInvert).apply()
             renderRhControls()
         }
+        rhWheelButton = smallButton {
+            rhWheel = !rhWheel
+            prefs.edit().putBoolean(KEY_RH_WHEEL, rhWheel).apply()
+            tiltLow = Float.NaN
+            tiltHigh = Float.NaN
+            game?.setSteer(0f)
+            renderRhControls()
+        }
         rhControls.addView(rhSmallButton)
         rhControls.addView(rhCurveButton)
+        rhControls.addView(rhWheelButton)
         rhControls.addView(rhInvertButton)
         bottom.addView(rhControls)
 
@@ -685,7 +836,10 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         active = true
         count = 0
         startedAt = SystemClock.elapsedRealtime()
-        counter = RepCounter(squatStyle = exercise == Exercise.KNIEBEUGEN) { countRep() }.apply {
+        counter = RepCounter(squatStyle = exercise == Exercise.KNIEBEUGEN) {
+            // Pull-ups: only while the phone lies still in the pocket (see pocketGate).
+            if (pocketArmed) countRep()
+        }.apply {
             if (exercise != Exercise.RUECKENHEBER) {
                 val delta = if (exercise == Exercise.KNIEBEUGEN) SQUAT_DELTA else PULLUP_DELTA
                 low = G - delta
@@ -705,6 +859,18 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         lastTiltNanos = 0L
         jumpMag = Float.NaN
         airborneSince = 0L
+        lastFlightNanos = 0L
+        inFlight = false
+        lastGyroNanos = 0L
+        yawSmoothed = 0f
+        turnAngle = 0f
+        turnPeak = 0f
+        stillSince = 0L
+        repTimes.clear()
+        proximityNear = false
+        pocketArmed = exercise != Exercise.KLIMMZUEGE ||
+            sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE) == null
+        sessionStamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(java.util.Date())
         graph.clear()
         game = null
         gameHolder.removeAllViews()
@@ -712,7 +878,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             // Each exercise has its own game.
             val g = when (exercise) {
                 Exercise.RUECKENHEBER -> FlyGame(this)
-                Exercise.LIEGESTUETZE -> SnakeGame(this)
+                Exercise.LIEGESTUETZE -> GlowGame(this)
                 Exercise.KLIMMZUEGE -> ClimbGame(this)
                 else -> JumpGame(this)
             }
@@ -722,6 +888,13 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             g.start(prefs.getInt(KEY_RECORD + exercise.key, 0))
         }
         if (logging) logger.start(exercise, sensorManager)
+        if (exercise == Exercise.KLIMMZUEGE) {
+            TrainingService.start(this, notificationText())
+            screenOffInPocket(true)
+        }
+        if (exercise == Exercise.LIEGESTUETZE && photosOn && cameraAllowed()) {
+            photos = PushupPhotos(this).also { it.open() }
+        }
 
         setupRoot.visibility = View.GONE
         activeRoot.visibility = View.VISIBLE
@@ -735,10 +908,34 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         if (exercise == Exercise.RUECKENHEBER) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
-        // Keep the screen on while training, like nur10's wake lock.
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Keep the screen on while training, like nur10's wake lock – except for
+        // pull-ups: the phone is in the pocket and may switch its screen off.
+        if (exercise != Exercise.KLIMMZUEGE) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         registerSensor()
         handler.post(timerTick)
+    }
+
+    private var pocketLock: PowerManager.WakeLock? = null
+
+    /**
+     * Pull-ups: like in a phone call, the screen goes dark while something is
+     * right in front of it, so the trouser pocket cannot press any button; taken
+     * out, it is back at once.
+     */
+    private fun screenOffInPocket(on: Boolean) {
+        if (!on) {
+            pocketLock?.let { if (it.isHeld) it.release() }
+            pocketLock = null
+            return
+        }
+        val type = PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK
+        val power = getSystemService(PowerManager::class.java) ?: return
+        if (pocketLock != null || !power.isWakeLockLevelSupported(type)) return
+        pocketLock = power.newWakeLock(type, "webseitenblockierer:tasche").apply {
+            acquire(60 * 60 * 1000L)
+        }
     }
 
     private fun stopSession() {
@@ -746,6 +943,10 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         counter = null
         sensorManager.unregisterListener(this)
         logger.stop()
+        TrainingService.stop(this)
+        screenOffInPocket(false)
+        photos?.close()
+        photos = null
         if (viewMode == VIEW_GAME) {
             game?.let { g ->
                 g.stop()
@@ -773,6 +974,11 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             if (rhInvert) R.string.rh_game_inverted else R.string.rh_game_normal
         )
         rhInvertButton.visibility = if (viewMode == VIEW_GAME) View.VISIBLE else View.GONE
+        rhWheelButton.text = getString(if (rhWheel) R.string.rh_steer_wheel else R.string.rh_steer_tilt)
+        rhWheelButton.visibility = if (viewMode == VIEW_GAME) View.VISIBLE else View.GONE
+        // In the game the game has priority: the counting switches are hidden.
+        rhSmallButton.visibility = if (viewMode == VIEW_GAME) View.GONE else View.VISIBLE
+        rhCurveButton.visibility = if (viewMode == VIEW_GAME) View.GONE else View.VISIBLE
 
         val gameOn = viewMode == VIEW_GAME
         gameHolder.visibility = if (gameOn) View.VISIBLE else View.GONE
@@ -800,6 +1006,20 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
                 sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
             }
         }
+        // Gyroscope: pocket detection (pull-ups) and turn jumps (squat game).
+        val needsGyro = exercise == Exercise.KLIMMZUEGE ||
+            (exercise == Exercise.KNIEBEUGEN && viewMode == VIEW_GAME)
+        if (needsGyro && !logging) {
+            sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let {
+                sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+            }
+        }
+        // Proximity: push-up photos are taken in the top position (face far).
+        if (exercise == Exercise.LIEGESTUETZE && !logging) {
+            sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY)?.let {
+                sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
+            }
+        }
         if (logging) {
             for ((type, _) in MotionLogger.SENSORS) {
                 if (type == Sensor.TYPE_ACCELEROMETER) continue
@@ -819,9 +1039,22 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             gravity[2] = event.values[2]
             hasGravity = true
             if (viewMode == VIEW_GAME) {
-                if (exercise == Exercise.RUECKENHEBER) steerByTilt(event)
-                if (exercise == Exercise.RUECKENHEBER || exercise == Exercise.KNIEBEUGEN) steerSideways()
+                if (exercise == Exercise.RUECKENHEBER) {
+                    if (rhWheel) steerByWheel() else {
+                        steerByTilt(event)
+                        steerSideways()
+                    }
+                }
+                if (exercise == Exercise.KNIEBEUGEN) steerSideways()
             }
+            return
+        }
+        if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
+            onGyro(event)
+            return
+        }
+        if (event.sensor.type == Sensor.TYPE_PROXIMITY) {
+            proximityNear = event.values[0] < event.sensor.maximumRange
             return
         }
         if (event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
@@ -832,7 +1065,9 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         } else {
             event.values[axis]
         }
-        val now = SystemClock.elapsedRealtime()
+        // The time of the measurement, not of its arrival: with the screen off the
+        // phone may deliver several at once, which would look like one instant.
+        val now = event.timestamp / 1_000_000L
 
         val dt = if (lastSampleNanos == 0L) 0.02f
         else ((event.timestamp - lastSampleNanos) / 1e9f).coerceIn(0.001f, 0.2f)
@@ -842,7 +1077,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             baseline = value
         }
 
-        if (exercise == Exercise.KNIEBEUGEN && viewMode == VIEW_GAME) detectJump(event, dt)
+        if (exercise == Exercise.KNIEBEUGEN && viewMode == VIEW_GAME) detectJump(event.timestamp, value, dt)
 
         if (exercise != Exercise.RUECKENHEBER) {
             smoothed += (value - smoothed) * (dt / (SMOOTH_TAU + dt))
@@ -894,21 +1129,158 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     }
 
     /**
-     * Squats: a real jump shows as free fall — while the phone is in the air the
-     * accelerometer reads almost nothing. Recorded jumps: 0.23–0.43 s below
-     * 3.5 m/s² (smoothed); normal squats never stay that low for 0.12 s. While in
-     * the air the game gets the flight time so far, so it reacts at take-off.
+     * Back-extension game, steering wheel: turning the phone in the screen plane
+     * sets the height – right side up = climb. Speed from the forward/back tilt.
      */
-    private fun detectJump(event: SensorEvent, dt: Float) {
+    private fun steerByWheel() {
+        val side = gravity[1] * kotlin.math.sign(gravity[0])   // + = right side lower
+        var level = 0.5f - side / (2f * WHEEL_FULL)
+        if (rhInvert) level = 1f - level
+        game?.setLevel(level.coerceIn(0f, 1f))
+        val z = gravity[2]
+        val size = kotlin.math.abs(z)
+        val steer = if (size <= SPEED_TILT_DEAD) 0f
+        else kotlin.math.sign(z) * ((size - SPEED_TILT_DEAD) / (SPEED_TILT_FULL - SPEED_TILT_DEAD)).coerceAtMost(1f)
+        game?.setSteer(steer)
+    }
+
+    private fun onGyro(event: SensorEvent) {
         val v = event.values
-        val mag = kotlin.math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
-        jumpMag = if (jumpMag.isNaN()) mag else jumpMag + (mag - jumpMag) * (dt / (JUMP_SMOOTH_TAU + dt))
+        val dt = if (lastGyroNanos == 0L) 0.01f
+        else ((event.timestamp - lastGyroNanos) / 1e9f).coerceIn(0.001f, 0.2f)
+        lastGyroNanos = event.timestamp
+        if (exercise == Exercise.KLIMMZUEGE) pocketGate(event)
+        if (exercise == Exercise.KNIEBEUGEN && viewMode == VIEW_GAME && hasGravity) detectTurn(v, dt)
+    }
+
+    /**
+     * Pull-ups with the phone in the pocket: putting it in and taking it out
+     * shook the counter (recordings 25.12.: 32 counted, 10–11 done). Counting
+     * starts once the phone has been still for 1.5 s (a soft "ready" sound) and
+     * pauses at the first strong jolt; the reps of the last 1.5 s before it are
+     * taken back. Simulated on the recordings: 32 → 12, 13 → 5, 13 → 5.
+     */
+    private fun pocketGate(event: SensorEvent) {
+        val v = event.values
+        val norm = kotlin.math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+        if (pocketArmed) {
+            if (norm > POCKET_HANDLING) {
+                pocketArmed = false
+                stillSince = 0L
+                val taken = retractRecentReps()
+                logger.event("handling", taken.toFloat())
+                updateStatus()
+            }
+            return
+        }
+        if (norm < POCKET_STILL) {
+            if (stillSince == 0L) stillSince = event.timestamp
+            else if (event.timestamp - stillSince > POCKET_STILL_NANOS) {
+                pocketArmed = true
+                logger.event("bereit")
+                synth.playMidi(67, 0.3f, 0.6f)
+                synth.playMidi(72, 0.5f, 0.6f, delaySeconds = 0.15f)
+                updateStatus()
+            }
+        } else {
+            stillSince = 0L
+        }
+    }
+
+    /** Take back the reps of the last [POCKET_RETRACT_MS]; returns how many. */
+    private fun retractRecentReps(): Int {
+        val now = SystemClock.elapsedRealtime()
+        var n = 0
+        while (repTimes.isNotEmpty() && now - repTimes.last() <= POCKET_RETRACT_MS) {
+            repTimes.removeLast()
+            n++
+        }
+        if (n == 0) return 0
+        count = maxOf(0, count - n)
+        stats.decrement(exercise, n)
+        credit.spend(minOf(n, credit.balance()))
+        renderCount()
+        refreshCredit()
+        return n
+    }
+
+    /**
+     * Squat game: a turn jump is a fast rotation about the vertical (gyroscope
+     * projected on the gravity direction). The angle is integrated from the start
+     * to the end of the rotation; + = counter-clockwise.
+     */
+    private fun detectTurn(v: FloatArray, dt: Float) {
+        val gx = gravity[0]
+        val gy = gravity[1]
+        val gz = gravity[2]
+        val norm = kotlin.math.sqrt(gx * gx + gy * gy + gz * gz)
+        if (norm < 1f) return
+        val yaw = (v[0] * gx + v[1] * gy + v[2] * gz) / norm
+        yawSmoothed += (yaw - yawSmoothed) * (dt / (TURN_TAU + dt))
+        val a = kotlin.math.abs(yawSmoothed)
+        if (a > TURN_END) {
+            turnAngle += yaw * dt
+            turnPeak = maxOf(turnPeak, a)
+        } else if (turnAngle != 0f) {
+            val degrees = Math.toDegrees(turnAngle.toDouble()).toFloat()
+            if (turnPeak > TURN_START && kotlin.math.abs(degrees) > TURN_MIN_DEG) {
+                game?.onTurn(degrees)
+                logger.event("drehung", degrees)
+            }
+            turnAngle = 0f
+            turnPeak = 0f
+        }
+    }
+
+    /**
+     * Push-up photo: about halfway to the next push-up (top position), and only
+     * once the proximity sensor reports the face as far.
+     */
+    private fun schedulePhoto(number: Int, intervalMs: Long) {
+        val delay = (intervalMs / 2).coerceIn(300L, 900L)
+        handler.postDelayed({ tryPhoto(number, 0) }, delay)
+    }
+
+    private fun tryPhoto(number: Int, attempt: Int) {
+        val p = photos ?: return
+        if (!active) return
+        if (proximityNear && attempt < 4) {
+            handler.postDelayed({ tryPhoto(number, attempt + 1) }, 150L)
+            return
+        }
+        p.take("${sessionStamp}_liegestuetz_$number")
+        logger.event("foto", number.toFloat())
+    }
+
+    private fun notificationText() = getString(R.string.training_notification_text, count)
+
+    /** Pocket state and notification for pull-ups. */
+    private fun updateStatus() {
+        if (exercise != Exercise.KLIMMZUEGE || !active) return
+        TrainingService.update(this, notificationText())
+        timerTick.run()
+    }
+
+    /**
+     * Squats: a real jump shows as free fall — in the air the acceleration along
+     * the vertical is almost nothing or even negative. Recorded jumps, with and
+     * without a turn, stay below 1 m/s² for 0.2–0.6 s. While in the air the
+     * game gets the flight time so far, so it reacts at take-off.
+     */
+    private fun detectJump(nanos: Long, vertical: Float, dt: Float) {
+        jumpMag = if (jumpMag.isNaN()) vertical
+        else jumpMag + (vertical - jumpMag) * (dt / (JUMP_SMOOTH_TAU + dt))
         if (jumpMag < JUMP_FREE_FALL) {
-            if (airborneSince == 0L) airborneSince = event.timestamp
-            val flight = (event.timestamp - airborneSince) / 1e9f
-            if (flight >= JUMP_MIN_FLIGHT) game?.onJump(flight)
+            if (airborneSince == 0L) airborneSince = nanos
+            val flight = (nanos - airborneSince) / 1e9f
+            if (flight < JUMP_MIN_FLIGHT) return
+            if (!inFlight && lastFlightNanos != 0L && nanos - lastFlightNanos < JUMP_PAUSE * 1e9f) return
+            inFlight = true
+            lastFlightNanos = nanos
+            game?.onJump(flight)
         } else if (jumpMag >= JUMP_LANDED) {
             airborneSince = 0L
+            inFlight = false
         }
     }
 
@@ -950,8 +1322,13 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         if (exercise == Exercise.RUECKENHEBER) graph.markRep()
         logger.event("rep", count.toFloat())
         val nowMs = SystemClock.elapsedRealtime()
+        val intervalMs = if (lastRepAt != 0L) nowMs - lastRepAt else 1200L
         if (lastRepAt != 0L) game?.onRepInterval((nowMs - lastRepAt) / 1000f)
         lastRepAt = nowMs
+        repTimes.addLast(nowMs)
+        while (repTimes.size > 10) repTimes.removeFirst()
+        if (photos != null && count % 10 == 0) schedulePhoto(count, intervalMs)
+        updateStatus()
         if (viewMode == VIEW_GAME) game?.onRep(jumpStrength())
 
         // The pull-up game plays its own scale instead of the rep sound.

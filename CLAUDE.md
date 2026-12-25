@@ -7,6 +7,6 @@
 - **Bewegungsdaten:** `daten/` enthält aufgezeichnete Trainingsrunden des Nutzers
   und die Erkenntnisse daraus (`daten/README.md`). Bei Änderungen an Zählung
   (`RepCounter.kt`, `TrainingActivity.kt`) oder Spielsteuerung
-  (`GameView.kt`, `JumpGame.kt`, `FlyGame.kt`, `SnakeGame.kt`) die Aufnahmen mit
+  (`GameView.kt`, `JumpGame.kt`, `FlyGame.kt`, `GlowGame.kt`, `ClimbGame.kt`) die Aufnahmen mit
   `python3 daten/werkzeuge/auswerten.py daten/bewegungen/*.csv` prüfen und das
   Skript mitziehen. Neue Uploads dort ablegen und die Tabelle ergänzen.

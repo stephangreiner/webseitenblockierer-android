@@ -50,8 +50,8 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `2026-12-25_12-44-21_klimmzuege.csv` | Klimmzüge, Hosentasche | 60 s | 0 | – | Noch nicht ausgewertet. Sehr klein (nur wenige Sensoren?). |
 | `2026-12-25_12-46-42_kniebeugen.csv` | Kniebeugen, letzter Satz teils Handy senkrecht | 65 s | 72 | – | Noch nicht ausgewertet. Test: senkrecht wie bei Klimmzügen statt flach. |
 | `2026-12-25_12-49-01_klimmzuege.csv` | Klimmzüge, Hosentasche (3. Versuch) | 57 s | 23 | – | Noch nicht ausgewertet. Laut Nutzer der einzige Versuch, der funktionierte. |
-| `2026-12-25_12-58-06_klimmzuege.csv` | Klimmzüge, Hosentasche, Bildschirm an | 54 s | 13 | – | Noch nicht ausgewertet. Bildschirm bewusst angeschaltet gelassen. |
-| `2026-12-25_13-00-22_klimmzuege.csv` | Klimmzüge, Hosentasche, Bildschirm an | 59 s | 13 | – | Noch nicht ausgewertet (wie oben). |
+| `2026-12-25_12-58-06_klimmzuege.csv` | Klimmzüge, Hosentasche, Bildschirm an | 54 s | 13 | ~3–7 (Nutzer, ermüdet) | Noch nicht ausgewertet. Bildschirm bewusst angeschaltet gelassen. App zählt deutlich zu viel. |
+| `2026-12-25_13-00-22_klimmzuege.csv` | Klimmzüge, Hosentasche, Bildschirm an | 59 s | 13 | ~3–7 (Nutzer, ermüdet) | Noch nicht ausgewertet (wie oben). App zählt deutlich zu viel. |
 
 ## Erkenntnisse
 

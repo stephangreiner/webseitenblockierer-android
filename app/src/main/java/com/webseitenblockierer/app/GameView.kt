@@ -11,7 +11,7 @@ import android.view.View
  * score and record and draws them at the top. Each exercise has its own game:
  * [JumpGame] (squats), [FlyGame] (back extensions), [GlowGame] (push-ups),
  * [ClimbGame] (pull-ups, mainly by ear). Difficulty rises in stages. The
- * training screen feeds the inputs it has: reps ([onRep]), real jumps ([onJump]), turns ([onTurn]), tilt ([setLevel])
+ * training screen feeds the inputs it has: reps ([onRep]), real jumps ([onJump]), turns ([onTurn]), the steering wheel ([setWheel])
  * and taps ([onTap]).
  */
 abstract class GameView(context: Context) : View(context) {
@@ -157,8 +157,11 @@ abstract class GameView(context: Context) : View(context) {
     /** Landed after a jump reported by [onJump]: [flightSeconds] is the whole flight. */
     open fun onLanded(flightSeconds: Float) {}
 
-    /** Continuous control 0 (bottom) .. 1 (top), e.g. the tilt. */
-    open fun setLevel(level: Float) {}
+    /** Steering wheel (back extensions), -1 = full left .. +1 = full right. */
+    open fun setWheel(value: Float) {}
+
+    /** The phone is held ready to play (back extensions); until then the game waits. */
+    open fun setReady(ready: Boolean) {}
 
     /** Sideways tilt, -1 (left: brake) .. +1 (right: turbo); 0 = straight. */
     fun setSteer(value: Float) {

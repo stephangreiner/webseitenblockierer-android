@@ -64,12 +64,18 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
     = „Perfekt". Jede dritte Hürde ist eine **Dreh-Hürde** (↻): ein
     Drehsprung (~90°) darüber gibt +5. Nach jedem echten Sprung steht kurz da,
     wie viel Prozent höher oder niedriger er als der letzte war.
-  - *Rückenheber – Tore:* Höhe per **Lenkrad** (Handy in der Bildschirmebene
-    drehen, rechte Seite hoch = steigen) oder per Neigung (Knopf „Steuerung");
-    beim Lenkrad steuert die Neigung vor/zurück das Tempo. Tore anfangs breit
-    und nah der Mitte, mit den Stufen enger, schneller und mit Serien (Rampe,
-    Welle). Serien durch Tore geben bis ×5 Punkte. „Spiel: umgekehrt" tauscht
-    oben und unten. Im Spiel hat das Spiel Vorrang vor dem Zählen.
+  - *Rückenheber – Kurvenflug:* Blick von hinten auf einen Segler. Das Handy ist
+    das **Lenkrad**: links drehen = nach links fliegen, rechts = nach rechts;
+    der Horizont bleibt dabei waagerecht. Die Strecke aus Ringen besteht aus
+    langen Kurven, in denen man das Lenkrad **halten** muss – immer paarweise
+    links und rechts, gleich stark und gleich lang. Mit den Stufen werden sie
+    länger (bis etwa 10 s) und gehen bis zum Vollausschlag. Ganze Kurve ohne
+    Fehler: +5. Leicht nach vorn kippen = schneller, nach hinten = langsamer,
+    gemessen ab der eigenen Haltung, die sich die App beim Start still merkt
+    („Haltung neu einstellen" misst neu). Statt Wiederholungen zählt die
+    **Haltezeit**; jede gehaltene Sekunde bringt eine Sekunde Guthaben und
+    zählt in der Statistik wie eine Wiederholung. Flach hingelegt pausiert das
+    Spiel. Ob der Oberkörper wirklich oben ist, kann das Handy nicht messen.
   - *Liegestütze – Glühwürmchen:* ruhige Nachtszene; ein Glühwürmchen leuchtet
     langsam auf. Mit der Nase antippen, während es leuchtet, fängt es – Timing
     statt Tempo: zu früh angetippt erschrickt es und beginnt von vorn. Jeder
@@ -83,7 +89,7 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
     Folge laufen eine Tonleiter hinauf und hinunter, Fehler sind ein kurzes
     leises Klopfen (`ToneEngine.kt`).
   - **Steigende Schwierigkeit**: alle 30 s eine neue Stufe (bis 5).
-  - **Tempo** (Kniebeugen seitlich kippen, Rückenheber je nach Steuerung):
+  - **Tempo** (Kniebeugen seitlich kippen, Rückenheber vor/zurück kippen):
     Turbo (Punkte ×2) oder Bremse.
   - Rekord pro Übung.
 - **Zählung**: Schmitt-Trigger (Zustand wechselt erst jenseits der oberen bzw.

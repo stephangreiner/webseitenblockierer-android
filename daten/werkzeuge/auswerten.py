@@ -9,7 +9,8 @@ Logik (RepCounter als Schmitt-Trigger, wie in TrainingActivity/RepCounter.kt),
 dazu bei Kniebeugen die erkannten echten Sprünge (Freier Fall) und Drehungen,
 bei Klimmzügen die Zählung mit Taschen-Logik (erst zählen, wenn das Handy ruhig
 liegt; beim Herausnehmen aufhören und die letzten 1,5 s streichen) und bei
-Rückenhebern die Spannweite der Neigung (Schwerkraft z). Nur Standardbibliothek.
+Rückenhebern die Spannweite der Neigung (Schwerkraft z) und was das Flugspiel
+daraus macht (Haltezeit, Lenkeinschlag, Tempo). Nur Standardbibliothek.
 
 Die Konstanten unten müssen zu denen in der App passen.
 """
@@ -23,7 +24,12 @@ MIN_REP_S = 0.3                       # RepCounter.MIN_REP_MS
 SMOOTH_TAU = 0.04                     # Kniebeugen/Klimmzüge
 RH_SMOOTH_TAU, RH_BASELINE_TAU = 0.06, 5.0
 RH_DELTA = 2.0                        # Empfindlichkeit "Normal"
-STEER = {"Kniebeugen": (3.5, 7.0), "Rückenheber": (1.5, 4.5)}  # Lenkrad: tot, voll
+STEER = {"Kniebeugen": (3.5, 7.0)}    # seitlich kippen = Tempo: tot, voll
+# Rückenheber-Spiel (FlyControl.kt): Lenkrad, Tempo durch Kippen, Haltezeit
+WHEEL_FULL, SIDE_MIN = 5.5, 4.0
+LEAN_DEAD, LEAN_FULL = 6.0, 18.0
+CALIB_S, CALIB_RANGE, CALIB_MAX_S = 1.0, 4.0, 8.0
+FOLLOW_TAU, NEUTRAL_MAX, FLAT, UPRIGHT = 15.0, 35.0, 60.0, 50.0
 JUMP_SMOOTH_TAU, JUMP_FREE_FALL, JUMP_LANDED, JUMP_MIN_FLIGHT = 0.04, 1.0, 6.0, 0.12
 JUMP_PAUSE = 0.5                      # Nachfedern nach der Landung ist kein Sprung
 COMPARE_MIN, COMPARE_MAX, COMPARE_STEP = 0.28, 0.8, 5   # Sprungvergleich (JumpGame)
@@ -138,12 +144,11 @@ def analyse(path):
     if ex == "Rückenheber" and "grav" in rows:
         z = sorted(r[3] for r in rows["grav"])
         print(f"  Neigung (Schwerkraft z) 5–95 %: {z[len(z) // 20]:.2f} … {z[len(z) * 19 // 20]:.2f} m/s²")
+    if ex == "Rückenheber" and grav:
+        fly(grav)
     if ex in STEER and grav:
         dead, full = STEER[ex]
-        if ex == "Rückenheber":
-            side = [g[2] * (1 if g[1] >= 0 else -1) for g in grav]
-        else:
-            side = [-g[1] for g in grav]
+        side = [-g[1] for g in grav]
         dur_g = grav[-1][0] - grav[0][0] or 1
         turbo = sum(1 for x in side if x > dead) / len(side) * dur_g
         brake = sum(1 for x in side if x < -dead) / len(side) * dur_g
@@ -165,6 +170,56 @@ def compare(flights):
             out.append(f"{p:+d} %" if p else "gleich")
         before = f
     return out
+
+
+def fly(grav):
+    """Steuerung des Flugspiels wie FlyControl.onGravity."""
+    side, flat, neutral, start, first = 0, True, None, None, None
+    steady = waiting = lo = hi = 0.0
+    held = fast = slow = left = right = 0.0
+    prev = grav[0][0]
+    for t, x, y, z in grav:
+        dt = min(0.2, max(0.0, t - prev))
+        prev = t
+        lean = math.degrees(math.asin(max(-1, min(1, z / math.sqrt(x * x + y * y + z * z)))))
+        flat = abs(lean) > (UPRIGHT if flat else FLAT)
+        if side == 0 or abs(x) > SIDE_MIN:
+            side = -1 if x < 0 else 1
+        wheel = 0 if flat else max(-1, min(1, y * side / WHEEL_FULL))
+        if neutral is None:
+            if flat:
+                steady = waiting = 0.0
+            else:
+                waiting += dt
+                if steady == 0:
+                    lo = hi = lean
+                lo, hi = min(lo, lean), max(hi, lean)
+                steady += dt
+                if hi - lo > 2 * CALIB_RANGE:
+                    steady = 0.0
+                if steady >= CALIB_S:
+                    neutral = (lo + hi) / 2
+                elif waiting >= CALIB_MAX_S:
+                    neutral = lean
+                if neutral is not None:
+                    neutral = max(-NEUTRAL_MAX, min(NEUTRAL_MAX, neutral))
+                    start, first = t, neutral
+        if neutral is None or flat:
+            continue
+        held += dt
+        neutral += (lean - neutral) * dt / (FOLLOW_TAU + dt)
+        neutral = max(-NEUTRAL_MAX, min(NEUTRAL_MAX, neutral))
+        d = lean - neutral
+        fast += dt * (d > LEAN_DEAD)
+        slow += dt * (d < -LEAN_DEAD)
+        left += dt * (wheel < -0.9)
+        right += dt * (wheel > 0.9)
+    if start is None:
+        print("  Flugspiel: Haltung nie erkannt")
+        return
+    print(f"  Flugspiel: Haltung {first:.0f}° nach {start:.1f} s, gehalten {held:.0f} s, "
+          f"voll links {left:.1f} s, voll rechts {right:.1f} s, "
+          f"schneller {fast:.1f} s, langsamer {slow:.1f} s")
 
 
 def grav_at(grav, t, i):

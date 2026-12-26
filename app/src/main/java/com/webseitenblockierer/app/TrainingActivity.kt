@@ -80,18 +80,12 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         private const val G = 9.81f
         private const val SQUAT_DELTA = 1.6f
         private const val PULLUP_DELTA = 2.0f
-        // Game steering by sideways tilt (gravity across the screen, m/s²):
+        // Squat game: speed by sideways tilt (gravity across the screen, m/s²):
         // below the dead zone nothing happens, at "full" it is maximal. Recorded:
-        // squats tilt sideways up to ~3.8 by themselves (jumps), back extensions
-        // up to ~1; deliberate tilting reaches 4–8.
+        // squats tilt sideways up to ~3.8 by themselves (jumps); deliberate
+        // tilting reaches 4–8. Back extensions: see FlyControl.
         private const val STEER_DEAD_SQUAT = 3.5f
         private const val STEER_FULL_SQUAT = 7f
-        private const val STEER_DEAD_RH = 1.5f
-        private const val STEER_FULL_RH = 4.5f
-        // Back-extension game: tilt range follows the recent movement.
-        private const val TILT_ENVELOPE_TAU = 4f  // s
-        private const val TILT_MIN_RANGE = 0.8f   // m/s² of gravity, ~5°
-        private const val KEY_RH_INVERT = "rueckenheber_spiel_umgekehrt"
         // Squat game: real jumps, detected as free fall along the vertical (tuned
         // on recordings). Along the vertical and not the total, because in a turn
         // jump the rotation itself presses on the sensor.
@@ -114,14 +108,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         private const val POCKET_STILL_NANOS = 1_500_000_000L
         private const val POCKET_HANDLING = 4.5f  // rad/s
         private const val POCKET_RETRACT_MS = 1500L
-        // Back-extension game, steering wheel: turning the phone in the screen
-        // plane (gravity across the screen). Held positions in the recordings
-        // reach 5.5–8.5 m/s², so ±5.5 is the full range. Speed then comes from
-        // the forward/back tilt.
-        private const val WHEEL_FULL = 5.5f
-        private const val SPEED_TILT_DEAD = 2.5f
-        private const val SPEED_TILT_FULL = 5.5f
-        private const val KEY_RH_WHEEL = "rueckenheber_lenkrad"
+        /** Records of the curve flight; the older height game had other points. */
+        private const val KEY_RECORD_FLY = "spielrekord_RH_kurvenflug"
         private const val KEY_PHOTOS = "liegestuetz_fotos"
         private const val REQUEST_CAMERA = 2
     }
@@ -148,7 +136,6 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private var piece = NO_PIECE
     private var rhSmall = false
     private var rhCurve = false
-    private var rhInvert = false
 
     // Session state
     private var active = false
@@ -163,10 +150,9 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private var repMin = Float.MAX_VALUE
     private var repMax = -Float.MAX_VALUE
     private var lastRepAt = 0L
-    // Back-extension game: envelope of the forward/back tilt (gravity z).
-    private var tiltLow = Float.NaN
-    private var tiltHigh = Float.NaN
-    private var lastTiltNanos = 0L
+    // Back-extension game: steering, posture and holding time.
+    private var fly = FlyControl()
+    private var flyCalibrated = false
     private var jumpMag = Float.NaN
     private val gravity = FloatArray(3)
     private var hasGravity = false
@@ -187,7 +173,6 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private var photos: PushupPhotos? = null
     private var photosOn = false
     private var sessionStamp = ""
-    private var rhWheel = true
 
     // Setup views
     private lateinit var setupRoot: View
@@ -215,8 +200,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var rhControls: LinearLayout
     private lateinit var rhSmallButton: Button
     private lateinit var rhCurveButton: Button
-    private lateinit var rhInvertButton: Button
-    private lateinit var rhWheelButton: Button
+    private lateinit var rhCalibrateButton: Button
 
     private val timerTick = object : Runnable {
         override fun run() {
@@ -251,8 +235,6 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         piece = prefs.getString(KEY_PIECE, NO_PIECE) ?: NO_PIECE
         rhSmall = prefs.getBoolean(KEY_RH_SMALL, false)
         rhCurve = prefs.getBoolean(KEY_RH_CURVE, false)
-        rhInvert = prefs.getBoolean(KEY_RH_INVERT, false)
-        rhWheel = prefs.getBoolean(KEY_RH_WHEEL, true)
         photosOn = prefs.getBoolean(KEY_PHOTOS, false) && hasCamera()
 
         setupRoot = buildSetupView()
@@ -762,7 +744,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
 
-        // Back extension test switches: sensitivity and number/curve view.
+        // Back extensions: sensitivity and number/curve view; in the game: posture.
         rhControls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -778,23 +760,11 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             prefs.edit().putBoolean(KEY_RH_CURVE, rhCurve).apply()
             renderRhControls()
         }
-        rhInvertButton = smallButton {
-            rhInvert = !rhInvert
-            prefs.edit().putBoolean(KEY_RH_INVERT, rhInvert).apply()
-            renderRhControls()
-        }
-        rhWheelButton = smallButton {
-            rhWheel = !rhWheel
-            prefs.edit().putBoolean(KEY_RH_WHEEL, rhWheel).apply()
-            tiltLow = Float.NaN
-            tiltHigh = Float.NaN
-            game?.setSteer(0f)
-            renderRhControls()
-        }
+        rhCalibrateButton = smallButton { fly.recalibrate() }
+        rhCalibrateButton.text = getString(R.string.rh_calibrate)
         rhControls.addView(rhSmallButton)
         rhControls.addView(rhCurveButton)
-        rhControls.addView(rhWheelButton)
-        rhControls.addView(rhInvertButton)
+        rhControls.addView(rhCalibrateButton)
         bottom.addView(rhControls)
 
         activeCredit = TextView(this).apply {
@@ -854,9 +824,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         repMin = Float.MAX_VALUE
         repMax = -Float.MAX_VALUE
         lastRepAt = 0L
-        tiltLow = Float.NaN
-        tiltHigh = Float.NaN
-        lastTiltNanos = 0L
+        fly = FlyControl()
+        flyCalibrated = false
         jumpMag = Float.NaN
         airborneSince = 0L
         lastFlightNanos = 0L
@@ -885,7 +854,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             gameHolder.removeAllViews()
             gameHolder.addView(g, matchParent())
             game = g
-            g.start(prefs.getInt(KEY_RECORD + exercise.key, 0))
+            g.start(prefs.getInt(recordKey(), 0))
         }
         if (logging) logger.start(exercise, sensorManager)
         if (exercise == Exercise.KLIMMZUEGE) {
@@ -916,6 +885,13 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         registerSensor()
         handler.post(timerTick)
     }
+
+    private fun recordKey() =
+        if (exercise == Exercise.RUECKENHEBER) KEY_RECORD_FLY else KEY_RECORD + exercise.key
+
+    /** Back extensions in the game: the held seconds count instead of reps. */
+    private val holdMode: Boolean
+        get() = exercise == Exercise.RUECKENHEBER && viewMode == VIEW_GAME
 
     private var pocketLock: PowerManager.WakeLock? = null
 
@@ -950,7 +926,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         if (viewMode == VIEW_GAME) {
             game?.let { g ->
                 g.stop()
-                val key = KEY_RECORD + exercise.key
+                val key = recordKey()
                 if (g.score > prefs.getInt(key, 0)) prefs.edit().putInt(key, g.score).apply()
             }
         }
@@ -970,13 +946,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             if (rhSmall) R.string.rh_sensitivity_small else R.string.rh_sensitivity_normal
         )
         rhCurveButton.text = getString(if (rhCurve) R.string.rh_view_curve else R.string.rh_view_number)
-        rhInvertButton.text = getString(
-            if (rhInvert) R.string.rh_game_inverted else R.string.rh_game_normal
-        )
-        rhInvertButton.visibility = if (viewMode == VIEW_GAME) View.VISIBLE else View.GONE
-        rhWheelButton.text = getString(if (rhWheel) R.string.rh_steer_wheel else R.string.rh_steer_tilt)
-        rhWheelButton.visibility = if (viewMode == VIEW_GAME) View.VISIBLE else View.GONE
-        // In the game the game has priority: the counting switches are hidden.
+        // In the game holding counts, not reps: the counting switches are hidden.
+        rhCalibrateButton.visibility = if (viewMode == VIEW_GAME) View.VISIBLE else View.GONE
         rhSmallButton.visibility = if (viewMode == VIEW_GAME) View.GONE else View.VISIBLE
         rhCurveButton.visibility = if (viewMode == VIEW_GAME) View.GONE else View.VISIBLE
 
@@ -1039,12 +1010,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             gravity[2] = event.values[2]
             hasGravity = true
             if (viewMode == VIEW_GAME) {
-                if (exercise == Exercise.RUECKENHEBER) {
-                    if (rhWheel) steerByWheel() else {
-                        steerByTilt(event)
-                        steerSideways()
-                    }
-                }
+                if (exercise == Exercise.RUECKENHEBER) steerFlight(event)
                 if (exercise == Exercise.KNIEBEUGEN) steerSideways()
             }
             return
@@ -1058,6 +1024,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             return
         }
         if (event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
+        if (holdMode) return
         val axis = exercise.axis ?: return
         val counter = counter ?: return
         val value = if (exercise != Exercise.RUECKENHEBER && hasGravity) {
@@ -1111,37 +1078,31 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     }
 
     /**
-     * Game "Lenkrad": tilting sideways steers right = turbo, left = brake.
-     * Sideways is the gravity component across the screen: in portrait (squats,
-     * phone flat) that is −x; in landscape (back extensions, x points up or
-     * down) it is y, with the sign of x. Positive = right side lower.
+     * Squat game: tilting sideways, right = turbo, left = brake. In portrait with
+     * the phone flat, sideways is −x of the gravity. Positive = right side lower.
      */
     private fun steerSideways() {
-        val (raw, dead, full) = if (exercise == Exercise.RUECKENHEBER) {
-            Triple(gravity[1] * kotlin.math.sign(gravity[0]), STEER_DEAD_RH, STEER_FULL_RH)
-        } else {
-            Triple(-gravity[0], STEER_DEAD_SQUAT, STEER_FULL_SQUAT)
-        }
+        val raw = -gravity[0]
         val size = kotlin.math.abs(raw)
-        val steer = if (size <= dead) 0f
-        else kotlin.math.sign(raw) * ((size - dead) / (full - dead)).coerceAtMost(1f)
+        val steer = if (size <= STEER_DEAD_SQUAT) 0f
+        else kotlin.math.sign(raw) *
+            ((size - STEER_DEAD_SQUAT) / (STEER_FULL_SQUAT - STEER_DEAD_SQUAT)).coerceAtMost(1f)
         game?.setSteer(steer)
     }
 
     /**
-     * Back-extension game, steering wheel: turning the phone in the screen plane
-     * sets the height – right side up = climb. Speed from the forward/back tilt.
+     * Back-extension game: the phone is the steering wheel, leaning it a little
+     * changes the speed, and every full second held counts (see [FlyControl]).
      */
-    private fun steerByWheel() {
-        val side = gravity[1] * kotlin.math.sign(gravity[0])   // + = right side lower
-        var level = 0.5f - side / (2f * WHEEL_FULL)
-        if (rhInvert) level = 1f - level
-        game?.setLevel(level.coerceIn(0f, 1f))
-        val z = gravity[2]
-        val size = kotlin.math.abs(z)
-        val steer = if (size <= SPEED_TILT_DEAD) 0f
-        else kotlin.math.sign(z) * ((size - SPEED_TILT_DEAD) / (SPEED_TILT_FULL - SPEED_TILT_DEAD)).coerceAtMost(1f)
-        game?.setSteer(steer)
+    private fun steerFlight(event: SensorEvent) {
+        fly.onGravity(gravity[0], gravity[1], gravity[2], event.timestamp)
+        game?.setWheel(fly.wheel)
+        game?.setSteer(fly.speed)
+        game?.setReady(fly.holding)
+        val calibrated = !fly.neutral.isNaN()
+        if (calibrated && !flyCalibrated) logger.event("haltung", fly.neutral)
+        flyCalibrated = calibrated
+        if (fly.heldSeconds.toInt() > count) countHeldSecond()
     }
 
     private fun onGyro(event: SensorEvent) {
@@ -1287,32 +1248,6 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
-    /**
-     * Back-extension game: the height follows the forward/back tilt of the phone
-     * (gravity on its z axis). The recordings show the tilt moving smoothly by
-     * ~1–2 m/s² per rep, so the range adapts to the recent movement: the lowest
-     * recent tilt is the bottom, the highest the top.
-     */
-    private fun steerByTilt(event: SensorEvent) {
-        val v = event.values[2]
-        val dt = if (lastTiltNanos == 0L) 0.02f
-        else ((event.timestamp - lastTiltNanos) / 1e9f).coerceIn(0.001f, 0.2f)
-        lastTiltNanos = event.timestamp
-        if (tiltLow.isNaN()) {
-            tiltLow = v - TILT_MIN_RANGE / 2
-            tiltHigh = v + TILT_MIN_RANGE / 2
-        }
-        // Envelope: jumps out to new extremes at once, relaxes back slowly.
-        val k = dt / (TILT_ENVELOPE_TAU + dt)
-        tiltHigh = if (v > tiltHigh) v else tiltHigh + (v - tiltHigh) * k
-        tiltLow = if (v < tiltLow) v else tiltLow + (v - tiltLow) * k
-        val range = maxOf(tiltHigh - tiltLow, TILT_MIN_RANGE)
-        val mid = (tiltHigh + tiltLow) / 2
-        var level = 0.5f + (v - mid) / range
-        if (rhInvert) level = 1f - level
-        game?.setLevel(level)
-    }
-
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     /** One rep done: count it, store it, and earn one second of credit. */
@@ -1338,6 +1273,17 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         if (game?.ownsRepSound != true) playRepSound()
         if (viewMode == VIEW_PICTURES && count % 10 == 0) showRandomImage()
 
+        renderCount()
+        refreshCredit()
+    }
+
+    /** One second held in the back-extension game: worth as much as one rep. */
+    private fun countHeldSecond() {
+        count += 1
+        stats.increment(exercise)
+        credit.add(1)
+        ReminderScheduler.cancelNotification(this)
+        playRepSound()
         renderCount()
         refreshCredit()
     }
@@ -1375,7 +1321,9 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun renderCount() {
-        countText.text = count.toString()
+        countText.text = if (holdMode) {
+            getString(R.string.hold_time, count / 60, count % 60)
+        } else count.toString()
     }
 
     private fun refreshCredit() {

@@ -1265,7 +1265,9 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
      * Squats: a real jump shows as free fall — in the air the acceleration along
      * the vertical is almost nothing or even negative. Recorded jumps, with and
      * without a turn, stay below 1 m/s² for 0.2–0.6 s. While in the air the
-     * game gets the flight time so far, so it reacts at take-off.
+     * game gets the flight time so far, so it reacts at take-off; the whole
+     * flight follows at the landing. Only that one is steady enough to compare
+     * jumps: when the free fall ends in the air varies a lot with the arms.
      */
     private fun detectJump(nanos: Long, vertical: Float, dt: Float) {
         jumpMag = if (jumpMag.isNaN()) vertical
@@ -1279,6 +1281,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             lastFlightNanos = nanos
             game?.onJump(flight)
         } else if (jumpMag >= JUMP_LANDED) {
+            if (inFlight) game?.onLanded((nanos - airborneSince) / 1e9f)
             airborneSince = 0L
             inFlight = false
         }

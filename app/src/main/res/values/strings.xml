@@ -61,6 +61,11 @@
     <string name="log_delete_confirm">Alle Bewegungsaufzeichnungen löschen?</string>
     <string name="log_none">Noch keine Aufzeichnungen.</string>
     <string name="game_jump_hint">Springen!</string>
+    <string name="game_jump_higher">↑ %1$d %% höher</string>
+    <string name="game_jump_lower">↓ %1$d %% niedriger</string>
+    <string name="game_jump_same">Genauso hoch</string>
+    <string name="game_jump_than_last">als der letzte Sprung</string>
+    <string name="game_jump_as_last">wie der letzte Sprung</string>
     <string name="game_perfect">Perfekt!</string>
     <string name="game_turn_bonus">↻ Drehsprung +5</string>
     <string name="game_turn_jump_hint">Drehsprung!</string>

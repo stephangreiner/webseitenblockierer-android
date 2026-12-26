@@ -58,6 +58,8 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `2026-12-25_14-37-21_kniebeugen.csv` | Kniebeugen, drei Teile: (1) tiefes Wippen ganz unten (gute Ausgangslage vor Sprüngen; sonst geht der Nutzer meist nicht so tief), (2) etwa ein 180°-Sprung, (3) Sprünge mit jeweils einem Wipper dazwischen (guter Rhythmus) | 52 s | 52 | – | Noch nicht ausgewertet. |
 | `2026-12-26_11-05-37_kniebeugen.csv` | Kniebeugen (Spiel) | 87 s | 102 | – | 11 Sprünge. Nutzer: hat super funktioniert, besonders das Schwungholen vor der Hürde. |
 | `2026-12-26_17-06-53_kniebeugen.csv` | Kniebeugen (Spiel), zwischendurch tiefes Wippen unten | 71 s | 74 | – | 6 Sprünge. Nutzer: gutes Training, Wippen hilft für hohe Sprünge. |
+| `2026-12-26_10-48-54_rueckenheber.csv` | Rückenheber (Spiel 2.0, Lenkrad) | 101 s | 1 | keine, nur gehalten | Handy aufrecht. Haltung erst ab ~8 s ruhig, vorher stärker gekippt. |
+| `2026-12-26_11-08-46_rueckenheber.csv` | Rückenheber (Spiel 2.0, Lenkrad) | 76 s | 6 | keine, nur gehalten | Ab ~14 s Handy absichtlich flach nach vorn gestreckt (zum Ausprobieren, kommt nicht mehr vor). |
 
 ## Erkenntnisse
 
@@ -171,3 +173,10 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
   Turbo (Punkte ×2), rechte Seite höher („rechte Hand hoch“) = Bremse.
   Rückenheber: Schwerkraft y × Vorzeichen von x, Totzone 1,5, voll bei 4,5.
   Bei normalen Übungen löst es in den Aufnahmen höchstens 0,1 s aus.
+- **Kurvenflug (2.1.0):** Lenkrad links/rechts statt Höhe. Vollausschlag bleibt
+  absichtlich bei ±5,5 m/s² (~34°): Ganz links oder rechts lange zu halten ist
+  selbst die Übung (Nutzer, 26.12.), der Weg soll nicht kleiner werden. Tempo
+  relativ zur Ausgangshaltung (Totzone 6°, voll bei 18°). Eine einmalige Messung
+  beim Start reicht nicht: In 10-48 lag die erste Haltung weit neben der
+  späteren, das hätte 68 s Bremsen bedeutet. Darum folgt die Mitte langsam nach
+  (τ = 15 s). Im Spiel zählt die Haltezeit statt der Wiederholungen.

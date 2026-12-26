@@ -70,8 +70,12 @@
     <string name="game_turn_bonus">↻ Drehsprung +5</string>
     <string name="game_turn_jump_hint">Drehsprung!</string>
     <string name="game_glow_streak">Serie %1$d</string>
-    <string name="rh_steer_wheel">Steuerung: Lenkrad</string>
-    <string name="rh_steer_tilt">Steuerung: Neigung</string>
+    <string name="game_fly_wait">Handy aufrecht vor dich halten…</string>
+    <string name="game_hold_left">← Links halten · %1$d</string>
+    <string name="game_hold_right">Rechts halten · %1$d →</string>
+    <string name="game_curve_bonus">Kurve gehalten! +%1$d</string>
+    <string name="hold_time">Gehalten %1$d:%2$02d</string>
+    <string name="rh_calibrate">Haltung neu einstellen</string>
     <string name="photos_label">Fotos</string>
     <string name="photos_off">Aus</string>
     <string name="photos_on">Jeder 10. Liegestütz</string>
@@ -105,8 +109,6 @@
     <string name="rh_sensitivity_small">Empfindlichkeit: Klein</string>
     <string name="rh_view_number">Ansicht: Zahl</string>
     <string name="rh_view_curve">Ansicht: Kurve</string>
-    <string name="rh_game_normal">Spiel: normal</string>
-    <string name="rh_game_inverted">Spiel: umgekehrt</string>
     <string name="melody_edit">Melodien bearbeiten…</string>
     <string name="melody_title">Eigene Melodien</string>
     <string name="melody_new">Neue Melodie</string>

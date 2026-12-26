@@ -120,6 +120,7 @@ class MotionLogger(private val context: Context) {
         w.write("#  rep: gezaehlte Wiederholung (Nummer)   rh: geglaettet,ruhelage,schwelle_unten,schwelle_oben\n")
         w.write("#  bereit: Klimmzug-Zaehlung aktiv (Handy ruhig)   handling: Handy bewegt, Zaehlung pausiert, zurueckgenommene Wdh.\n")
         w.write("#  drehung: Drehung um die Senkrechte in Grad (+ = gegen den Uhrzeigersinn)   foto: Liegestuetz-Foto (Nummer)\n")
+        w.write("#  haltung: Rueckenheber-Spiel, gemessene Ausgangshaltung in Grad (0 = aufrecht, + = nach vorn gekippt)\n")
         writer = w
     }
 

@@ -62,7 +62,8 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
     rückt die Hürde näher, dann wartet sie, bis ein **echter Sprung** (erkannt
     am freien Fall des Handys) die Kugel darüber trägt – Sprung gleich bei „0"
     = „Perfekt". Jede dritte Hürde ist eine **Dreh-Hürde** (↻): ein
-    Drehsprung (~90°) darüber gibt +5.
+    Drehsprung (~90°) darüber gibt +5. Nach jedem echten Sprung steht kurz da,
+    wie viel Prozent höher oder niedriger er als der letzte war.
   - *Rückenheber – Tore:* Höhe per **Lenkrad** (Handy in der Bildschirmebene
     drehen, rechte Seite hoch = steigen) oder per Neigung (Knopf „Steuerung");
     beim Lenkrad steuert die Neigung vor/zurück das Tempo. Tore anfangs breit

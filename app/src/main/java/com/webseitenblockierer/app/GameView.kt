@@ -154,6 +154,9 @@ abstract class GameView(context: Context) : View(context) {
     /** A real jump (squats): [flightSeconds] in the air. */
     open fun onJump(flightSeconds: Float) {}
 
+    /** Landed after a jump reported by [onJump]: [flightSeconds] is the whole flight. */
+    open fun onLanded(flightSeconds: Float) {}
+
     /** Continuous control 0 (bottom) .. 1 (top), e.g. the tilt. */
     open fun setLevel(level: Float) {}
 

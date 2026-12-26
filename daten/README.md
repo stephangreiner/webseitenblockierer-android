@@ -56,6 +56,8 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `2026-12-25_13-40-07_kniebeugen.csv` | Teil 1: Kniebeugen mit Sprüngen, bei jedem Sprung 90° gegen den Uhrzeigersinn gedreht (Handy flach). Teil 2: keine Kniebeugen, Handy ausgestreckt vor sich, leichtes Wippen aus den Waden (Seilspringen, Wadentraining) | 97 s | 127 | – | Noch nicht ausgewertet. Ideen: Drehung beim Sprung als Spielsteuerung; Wadenwippen als mögliche neue Übung. Die 127 umfassen beide Teile. Wippen nacheinander mit Handy: Arm ausgestreckt vorn → ausgestreckt rechts → ausgestreckt links → an der Brust. Nutzer: Zählen beim Wippen wenig sinnvoll (kein klares „sauberes Wippen“, der Arm gleicht die Schwingung aus); ausgestreckt ist anstrengender. |
 | `2026-12-25_14-33-55_kniebeugen.csv` | Kniebeugen mit Sprüngen und **180°-Drehungen**: zuerst im Uhrzeigersinn, dann 1–2 gegen den Uhrzeigersinn (Handy flach) | 56 s | 49 | – | Noch nicht ausgewertet. Ergänzt die 90°-Aufnahme 13-40 (Drehung als Spielsteuerung). |
 | `2026-12-25_14-37-21_kniebeugen.csv` | Kniebeugen, drei Teile: (1) tiefes Wippen ganz unten (gute Ausgangslage vor Sprüngen; sonst geht der Nutzer meist nicht so tief), (2) etwa ein 180°-Sprung, (3) Sprünge mit jeweils einem Wipper dazwischen (guter Rhythmus) | 52 s | 52 | – | Noch nicht ausgewertet. |
+| `2026-12-26_11-05-37_kniebeugen.csv` | Kniebeugen (Spiel) | 87 s | 102 | – | 11 Sprünge. Nutzer: hat super funktioniert, besonders das Schwungholen vor der Hürde. |
+| `2026-12-26_17-06-53_kniebeugen.csv` | Kniebeugen (Spiel), zwischendurch tiefes Wippen unten | 71 s | 74 | – | 6 Sprünge. Nutzer: gutes Training, Wippen hilft für hohe Sprünge. |
 
 ## Erkenntnisse
 
@@ -68,6 +70,12 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
   (geglättet τ = 0,04 s) 230–430 ms lang unter 3,5 m/s². Normale Kniebeugen
   bleiben nie 0,12 s darunter (0 Fehlalarme). Die Flugzeit ist ein brauchbares
   Maß für die Sprunghöhe → Steuerung im Hürdenlauf.
+- **Sprünge vergleichen (2.0.2):** Die während des Flugs gemeldete Zeit (letzter
+  Wert unter 1,0 m/s²) schwankt bei ähnlichen Sprüngen zu stark (11-05: −59 %,
+  dann +221 %), weil die Arme mitschwingen. Vom Beginn des freien Falls bis zur
+  Landung (≥ 6 m/s²) ist sie stabiler. Höhe ~ Flugzeit², Anzeige auf 5 % gerundet.
+  Unter 0,28 s sind es Messfehler; sie werden nicht verglichen. Zentimeter wären
+  geraten, weil das Handy in der Hand misst und nicht der Körper.
 - **Intensität normaler Kniebeugen:** Der Ausschlag schwankt wenig, als
   bewusste Steuerung kaum nutzbar.
 - **Rückenheber-Neigung:** Schwerkraft z schwingt pro Wiederholung glatt um

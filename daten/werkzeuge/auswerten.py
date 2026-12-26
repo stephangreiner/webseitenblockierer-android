@@ -26,6 +26,7 @@ RH_DELTA = 2.0                        # Empfindlichkeit "Normal"
 STEER = {"Kniebeugen": (3.5, 7.0), "Rückenheber": (1.5, 4.5)}  # Lenkrad: tot, voll
 JUMP_SMOOTH_TAU, JUMP_FREE_FALL, JUMP_LANDED, JUMP_MIN_FLIGHT = 0.04, 1.0, 6.0, 0.12
 JUMP_PAUSE = 0.5                      # Nachfedern nach der Landung ist kein Sprung
+COMPARE_MIN, COMPARE_MAX, COMPARE_STEP = 0.28, 0.8, 5   # Sprungvergleich (JumpGame)
 TURN_TAU, TURN_START, TURN_END, TURN_MIN_DEG = 0.05, 1.5, 0.3, 60.0
 POCKET_STILL, POCKET_STILL_S, POCKET_HANDLING, POCKET_RETRACT_S = 0.5, 1.5, 4.5, 1.5
 AXIS = {"Kniebeugen": 2, "Klimmzüge": 1, "Rückenheber": 0}
@@ -86,6 +87,7 @@ def analyse(path):
         print(f"  Empfindlichkeit laut Aufnahme: ±{rh_delta:.1f}")
     s = b = jm = None
     prev, air, jumps = None, None, []
+    in_flight, last_flight = False, None
     grav = rows.get("grav", [])
     gi = 0
     for row in acc:
@@ -112,17 +114,21 @@ def analyse(path):
             jm = v if jm is None else jm + (v - jm) * dt / (JUMP_SMOOTH_TAU + dt)
             if jm < JUMP_FREE_FALL:
                 air = t if air is None else air
-            elif jm >= JUMP_LANDED and air is not None:
                 if t - air >= JUMP_MIN_FLIGHT and (
-                        not jumps or air + JUMP_MIN_FLIGHT - sum(jumps[-1]) >= JUMP_PAUSE):
+                        in_flight or last_flight is None or t - last_flight >= JUMP_PAUSE):
+                    in_flight, last_flight = True, t
+            elif jm >= JUMP_LANDED:
+                if in_flight:
                     jumps.append((air, t - air))
-                air = None
+                air, in_flight = None, False
     gaps = [b2 - a for a, b2 in zip(c.reps, c.reps[1:])]
     med = sorted(gaps)[len(gaps) // 2] if gaps else 0
     print(f"  Wiederholungen laut aktueller Logik: {len(c.reps)} (Median-Abstand {med:.2f} s)")
     if ex == "Kniebeugen":
         print(f"  Echte Sprünge: {len(jumps)}" + (
             "  Flugzeiten (ms): " + ", ".join(str(int(d * 1000)) for _, d in jumps) if jumps else ""))
+        if jumps:
+            print("  Vergleich zum letzten Sprung: " + ", ".join(compare([d for _, d in jumps])))
         tr = turns(rows)
         if tr:
             print("  Drehungen: " + ", ".join(f"{t:.1f} s {d:+.0f}°" for t, d in tr))
@@ -143,6 +149,22 @@ def analyse(path):
         brake = sum(1 for x in side if x < -dead) / len(side) * dur_g
         print(f"  Lenkrad: Turbo {turbo:.1f} s, Bremse {brake:.1f} s "
               f"(seitlich min {min(side):.1f}, max {max(side):.1f} m/s²)")
+
+
+def compare(flights):
+    """Anzeige im Spiel wie JumpGame.onLanded: Höhe ~ Flugzeit², auf 5 % gerundet."""
+    out, before = [], None
+    for f in flights:
+        if not COMPARE_MIN <= f <= COMPARE_MAX:
+            out.append("ungültig")
+            continue
+        if before is None:
+            out.append("erster")
+        else:
+            p = math.floor(((f / before) ** 2 - 1) * 100 / COMPARE_STEP + 0.5) * COMPARE_STEP
+            out.append(f"{p:+d} %" if p else "gleich")
+        before = f
+    return out
 
 
 def grav_at(grav, t, i):

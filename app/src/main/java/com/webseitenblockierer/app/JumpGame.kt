@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Shader
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -21,6 +22,7 @@ import kotlin.math.sqrt
  *    jump is never too early or too late. Jumping right at "0" is "Perfekt".
  *  - Every third hurdle is a turn hurdle (↻): a turn jump of ~90° over it
  *    gives a bonus.
+ *  - After every real jump: how high it was compared to the one before, in percent.
  * The hurdle count gets shorter with the stages.
  *
  * Units: view heights; heights are measured above the ground.
@@ -53,6 +55,12 @@ class JumpGame(context: Context) : GameView(context) {
         private const val PASS_SPEED = 1.0f    // hurdle speed while jumped over
         private const val PERFECT_WINDOW = 1.5f
         private const val TURN_WINDOW = 2.5f   // s between jump and turn signal
+        // Comparing jumps: recorded flights last 0.30–0.62 s up to the landing;
+        // shorter or longer ones are measuring errors and are left out.
+        private const val COMPARE_MIN = 0.28f
+        private const val COMPARE_MAX = 0.8f
+        private const val COMPARE_STEP = 5     // percent, finer would be false precision
+        private const val COMPARE_SECONDS = 2.5f
     }
 
     private var py = BALL_R
@@ -72,6 +80,11 @@ class JumpGame(context: Context) : GameView(context) {
     private var pendingTurnBonusUntil = -1f
     private var messageRes = 0
     private var messageUntil = 0f
+    /** Flight time of the last jump that could be compared, 0 = none yet. */
+    private var lastFlight = 0f
+    private var compareText = ""
+    private var comparePercent = 0
+    private var compareUntil = 0f
 
     private val sky = Paint()
     private val ground = Paint().apply { color = Color.rgb(46, 125, 50) }
@@ -85,6 +98,7 @@ class JumpGame(context: Context) : GameView(context) {
         color = Color.WHITE; textAlign = Paint.Align.CENTER
         setShadowLayer(6f, 0f, 0f, Color.BLACK)
     }
+    private val higherText = Paint(text).apply { color = Color.rgb(150, 240, 130) }
 
     override fun reset() {
         py = BALL_R
@@ -99,6 +113,8 @@ class JumpGame(context: Context) : GameView(context) {
         nextArcIn = 0.6f
         pendingTurnBonusUntil = -1f
         messageUntil = 0f
+        lastFlight = 0f
+        compareUntil = 0f
     }
 
     /** Squats from one hurdle to the next: 8 at stage 1 down to 4. */
@@ -158,6 +174,23 @@ class JumpGame(context: Context) : GameView(context) {
             vy = maxOf(vy, sqrt(2f * GRAVITY * (apex - py)))
         }
         lastJumpSignal = time
+    }
+
+    /** Compares the height with the last jump: it grows with the square of the flight time. */
+    override fun onLanded(flightSeconds: Float) {
+        if (flightSeconds < COMPARE_MIN || flightSeconds > COMPARE_MAX) return
+        val before = lastFlight
+        lastFlight = flightSeconds
+        if (before == 0f) return
+        val ratio = flightSeconds / before
+        val percent = ((ratio * ratio - 1f) * 100f / COMPARE_STEP).roundToInt() * COMPARE_STEP
+        comparePercent = percent
+        compareText = when {
+            percent > 0 -> context.getString(R.string.game_jump_higher, percent)
+            percent < 0 -> context.getString(R.string.game_jump_lower, -percent)
+            else -> context.getString(R.string.game_jump_same)
+        }
+        compareUntil = time + COMPARE_SECONDS
     }
 
     override fun onTurn(degrees: Float) {
@@ -311,6 +344,14 @@ class JumpGame(context: Context) : GameView(context) {
         val a = (-0.6f + spinDir * spin * 6.283f)
         canvas.drawCircle(px + r * 0.42f * cos(a), sy(py) + r * 0.42f * sin(a), r * 0.15f, eye)
 
+        if (time < compareUntil) {
+            val paint = if (comparePercent > 0) higherText else text
+            paint.textSize = h * 0.055f
+            canvas.drawText(compareText, w / 2f, h * 0.295f, paint)
+            text.textSize = h * 0.025f
+            val than = if (comparePercent == 0) R.string.game_jump_as_last else R.string.game_jump_than_last
+            canvas.drawText(context.getString(than), w / 2f, h * 0.325f, text)
+        }
         if (time < messageUntil && messageRes != 0) {
             text.textSize = h * 0.07f
             canvas.drawText(context.getString(messageRes), w / 2f, h * 0.38f, text)

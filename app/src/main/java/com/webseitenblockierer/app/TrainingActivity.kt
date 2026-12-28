@@ -116,7 +116,9 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         private const val KEY_TREMOR = "rueckenheber_zittern"
         private const val KEY_PHOTOS = "liegestuetz_fotos"
         private const val KEY_PHOTOS_FLY = "rueckenheber_fotos"
+        private const val KEY_ARMS = "rueckenheber_armhaltung"
         private const val REQUEST_CAMERA = 2
+        private const val REQUEST_CAMERA_ARMS = 3
     }
 
     private lateinit var credit: CreditStore
@@ -159,6 +161,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private var fly = FlyControl()
     private var flyCalibrated = false
     private var tremor = Tremor()
+    private val arms = ArmPosture()
     /** Result of the last curve flight, shown on the start screen. */
     private var roundResult = ""
     private var jumpMag = Float.NaN
@@ -193,6 +196,8 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var loggingSpinner: Spinner
     private lateinit var photosSpinner: Spinner
     private lateinit var photosRow: View
+    private lateinit var armsSpinner: Spinner
+    private lateinit var armsRow: View
     private lateinit var manageImagesButton: Button
     private lateinit var manageSongsButton: Button
 
@@ -451,6 +456,11 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         photosRow = labeledRow(getString(R.string.photos_label), photosSpinner)
         column.addView(photosRow)
 
+        // Stretched arms by camera: off / on (curve flight only).
+        armsSpinner = Spinner(this)
+        armsRow = labeledRow(getString(R.string.arms_label), armsSpinner)
+        column.addView(armsRow)
+
         return ScrollView(this).apply {
             isFillViewport = true
             addView(column)
@@ -690,18 +700,51 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         renderPhotos()
     }
 
+    /** On from the start for whoever has allowed the camera already. */
+    private val armsOn: Boolean
+        get() = hasCamera() && cameraAllowed() && prefs.getBoolean(KEY_ARMS, true)
+
+    private fun renderArms() {
+        armsRow.visibility = if (holdMode && hasCamera()) View.VISIBLE else View.GONE
+        armsSpinner.onItemSelectedListener = null
+        armsSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+            listOf(getString(R.string.arms_off), getString(R.string.arms_on)))
+        armsSpinner.setSelection(if (armsOn) 1 else 0, false)
+        armsSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if ((pos == 1) == armsOn) return
+                if (pos == 1 && !cameraAllowed()) {
+                    requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA_ARMS)
+                } else setArms(pos == 1)
+            }
+
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+    }
+
+    private fun setArms(on: Boolean) {
+        prefs.edit().putBoolean(KEY_ARMS, on).apply()
+        renderArms()
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int, permissions: Array<out String>, grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != REQUEST_CAMERA) return
+        if (requestCode != REQUEST_CAMERA && requestCode != REQUEST_CAMERA_ARMS) return
         val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        if (requestCode == REQUEST_CAMERA_ARMS) {
+            if (!granted) Toast.makeText(this, R.string.arms_denied, Toast.LENGTH_LONG).show()
+            setArms(granted)
+            return
+        }
         if (!granted) Toast.makeText(this, R.string.photos_denied, Toast.LENGTH_LONG).show()
         setPhotos(granted)
     }
 
     private fun renderExercise() {
         renderPhotos()
+        renderArms()
         resultText.text = roundResult
         resultText.visibility =
             if (exercise == Exercise.RUECKENHEBER && roundResult.isNotEmpty()) View.VISIBLE else View.GONE
@@ -787,7 +830,10 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             prefs.edit().putBoolean(KEY_RH_CURVE, rhCurve).apply()
             renderRhControls()
         }
-        rhCalibrateButton = smallButton { fly.recalibrate() }
+        rhCalibrateButton = smallButton {
+            fly.recalibrate()
+            arms.reset()
+        }
         rhCalibrateButton.text = getString(R.string.rh_calibrate)
         rhControls.addView(rhSmallButton)
         rhControls.addView(rhCurveButton)
@@ -854,6 +900,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         fly = FlyControl()
         flyCalibrated = false
         tremor = Tremor()
+        arms.reset()
         jumpMag = Float.NaN
         airborneSince = 0L
         lastFlightNanos = 0L
@@ -897,7 +944,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             photos = TrainingPhotos(this).also { it.open() }
         }
         val flight = game as? FlyGame
-        if (flight != null && photosOn && cameraAllowed()) openFlightPhotos(flight)
+        if (flight != null) openFlightCamera(flight, photosOn && cameraAllowed(), armsOn)
 
         setupRoot.visibility = View.GONE
         activeRoot.visibility = View.VISIBLE
@@ -1287,16 +1334,30 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         logger.event("foto", number.toFloat())
     }
 
-    /** Curve flight: once the camera is ready, the photo rings appear on the course. */
-    private fun openFlightPhotos(flight: FlyGame) {
-        val p = TrainingPhotos(this, widest = true)
+    /**
+     * Curve flight: once the camera is ready, the photo rings appear on the course
+     * ([withPhotos]) and the face is measured to show the arms ([withArms]).
+     */
+    private fun openFlightCamera(flight: FlyGame, withPhotos: Boolean, withArms: Boolean) {
+        if (!withPhotos && !withArms) return
+        val meter = if (withArms) FaceMeter { onFace(flight, it) } else null
+        val p = TrainingPhotos(this, widest = true, photos = withPhotos, meter = meter)
         photos = p
         p.open {
-            flight.enablePhotos { ring ->
+            if (withArms) flight.setArms(arms.state, arms.distance)
+            if (withPhotos) flight.enablePhotos { ring ->
                 p.take("${sessionStamp}_rueckenheber_$ring") { flight.onPhotoSaved() }
                 logger.event("foto", ring.toFloat())
             }
         }
+    }
+
+    private fun onFace(flight: FlyGame, face: FaceMeter.Reading) {
+        if (!active) return
+        arms.onPicture(face.eyes, face.yaw, fly.holding, face.nanos)
+        flight.setArms(arms.state, arms.distance)
+        logger.event("arme", face.eyes, face.yaw, face.roll, face.brightness,
+            if (arms.distance.isNaN()) 0f else arms.distance * 100f)
     }
 
     private fun notificationText() = getString(R.string.training_notification_text, count)

@@ -19,8 +19,10 @@ android {
         applicationId = "com.webseitenblockierer.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
-        versionName = "2.3.0"
+        versionCode = 17
+        versionName = "2.4.0"
+        // Face detection brings native code: only for phones, not for emulators.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {
@@ -63,6 +65,10 @@ android {
     buildFeatures {
         viewBinding = true
     }
+    // Compressed native code keeps the download small.
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
 }
 
 dependencies {
@@ -73,4 +79,6 @@ dependencies {
     // Training photos with the front camera.
     implementation("androidx.camera:camera-camera2:1.3.4")
     implementation("androidx.camera:camera-lifecycle:1.3.4")
+    // Face size in the front camera (stretched arms); the model is part of the app.
+    implementation("com.google.mlkit:face-detection:16.1.7")
 }

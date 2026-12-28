@@ -42,7 +42,9 @@ import kotlin.random.Random
  * The whole width is used: in curves the glider slides to the side it flies to,
  * and the edges show instruments ([setPosture]): left a level for the lean with
  * the speed, right the angle of the wheel with the best one held so far
- * ([bestAngle]) and how much of the curve was held. They only inform.
+ * ([bestAngle]) and how much of the curve was held. With the camera measuring
+ * ([setArms]) also how far away the face is, i.e. whether the arms are stretched.
+ * They only inform.
  *
  * Units: 1 = radius of the widest ring; distances run along the course.
  */
@@ -126,6 +128,9 @@ class FlyGame(context: Context) : GameView(context) {
         private const val BAR_GAP = 0.19f      // to the second bar
         private const val LEVEL_RANGE = 45f    // degrees up and down
         private const val ANGLE_RANGE = 50f    // degrees
+        // Distance to the face compared with the start of the round
+        private const val ARMS_LOW = 0.5f
+        private const val ARMS_HIGH = 1.1f
 
         private val SKY_TOP = Color.rgb(28, 60, 120)
         private val SKY_LOW = Color.rgb(250, 190, 140)
@@ -139,6 +144,9 @@ class FlyGame(context: Context) : GameView(context) {
         private val RING_PHOTO_NEXT = Color.rgb(255, 175, 235)
         private val BAR_BACK = Color.argb(150, 10, 20, 40)
         private val BAR_GOOD = Color.rgb(130, 240, 150)
+        private val ARMS_GOOD = Color.argb(220, 25, 110, 60)
+        private val ARMS_CLOSE = Color.argb(235, 200, 90, 10)
+        private val ARMS_HIDDEN = Color.argb(235, 170, 40, 60)
         private val BAR_EDGE_COLOR = Color.rgb(255, 150, 60)
     }
 
@@ -169,6 +177,10 @@ class FlyGame(context: Context) : GameView(context) {
     private var balloonHeld = 0f   // s
     private var popUntil = 0f
     private var popAt = 0f         // degrees
+
+    /** Null = the camera does not measure. */
+    private var arms: ArmPosture.State? = null
+    private var armsDistance = Float.NaN
 
     private val angleSteps = FloatArray(BEST_STEPS)
     private var angleStep = 0
@@ -253,6 +265,12 @@ class FlyGame(context: Context) : GameView(context) {
         leanFront = front
         leanBack = back
         this.angle = angle
+    }
+
+    /** From the camera, see [ArmPosture]: [distance] to the face, 1 = as at the start. */
+    fun setArms(state: ArmPosture.State, distance: Float) {
+        arms = state
+        armsDistance = distance
     }
 
     /** Phone turned sideways in degrees, - = nose left, + = nose right. */
@@ -511,6 +529,7 @@ class FlyGame(context: Context) : GameView(context) {
         drawBalloon(canvas, w, h)
         drawLevel(canvas, h)
         drawAngle(canvas, w, h)
+        arms?.let { drawArms(canvas, w, h, it) }
         drawTexts(canvas, w, h)
     }
 
@@ -784,8 +803,54 @@ class FlyGame(context: Context) : GameView(context) {
             hx, h * (BAR_BOTTOM + 0.08f), h * 0.06f)
     }
 
+    /**
+     * Next to the level: distance to the face (up = far), green = arms stretched.
+     * The verdict in words at the top right, below the closing button.
+     */
+    private fun drawArms(canvas: Canvas, w: Float, h: Float, state: ArmPosture.State) {
+        val x = h * (BAR_EDGE + BAR_GAP)
+        fun at(distance: Float) = BAR_BOTTOM - (BAR_BOTTOM - BAR_TOP) *
+            ((distance - ARMS_LOW) / (ARMS_HIGH - ARMS_LOW)).coerceIn(0f, 1f)
+        val known = !armsDistance.isNaN() &&
+            (state == ArmPosture.State.STRETCHED || state == ArmPosture.State.CLOSE)
+        drawBar(canvas, x, BAR_TOP, BAR_BOTTOM, h, BAR_BACK)
+        drawBar(canvas, x, BAR_TOP, at(ArmPosture.STRETCHED), h, BAR_GOOD)
+        drawBar(canvas, x, at(ArmPosture.CLOSE), BAR_BOTTOM, h, BAR_EDGE_COLOR)
+        if (known) {
+            fill.color = if (state == ArmPosture.State.CLOSE) BAR_EDGE_COLOR else Color.WHITE
+            line.color = Color.rgb(20, 40, 70)
+            line.strokeWidth = h * 0.007f
+            canvas.drawCircle(x, h * at(armsDistance), h * 0.042f, fill)
+            canvas.drawCircle(x, h * at(armsDistance), h * 0.042f, line)
+        }
+        drawLabel(canvas, context.getString(R.string.game_arms_label), x, h * (BAR_TOP - 0.03f), h * 0.036f)
+        drawLabel(canvas, if (known) context.getString(R.string.game_arms, (armsDistance * 100).roundToInt()) else "–",
+            x, h * (BAR_BOTTOM + 0.08f), h * 0.06f)
+
+        if (!ready) return
+        val label = context.getString(when (state) {
+            ArmPosture.State.MEASURING -> R.string.game_arms_measuring
+            ArmPosture.State.STRETCHED -> R.string.game_arms_stretched
+            ArmPosture.State.CLOSE -> R.string.game_arms_close
+            ArmPosture.State.HIDDEN -> R.string.game_arms_hidden
+        })
+        text.textSize = h * 0.05f
+        val half = text.measureText(label) / 2f + h * 0.03f
+        val middle = w - h * 0.05f - half
+        fill.color = when (state) {
+            ArmPosture.State.MEASURING -> BAR_BACK
+            ArmPosture.State.STRETCHED -> ARMS_GOOD
+            ArmPosture.State.CLOSE -> ARMS_CLOSE
+            ArmPosture.State.HIDDEN -> ARMS_HIDDEN
+        }
+        canvas.drawRoundRect(middle - half, h * 0.175f, middle + half, h * 0.255f, h * 0.04f, h * 0.04f, fill)
+        canvas.drawText(label, middle, h * 0.232f, text)
+    }
+
     private fun drawTexts(canvas: Canvas, w: Float, h: Float) {
         val y = h * 0.37f
+        // Beside the bars at the left edge; at the right there are always two.
+        val leftHint = h * (if (arms == null) 0.47f else 0.66f)
         var hint = 0f              // side of the hold hint
         if (!ready) {
             text.textSize = h * 0.06f
@@ -804,7 +869,7 @@ class FlyGame(context: Context) : GameView(context) {
                 // At the edge of that side, below the glider that slides there.
                 val toLeft = p.bend < 0f
                 hint = if (toLeft) -1f else 1f
-                val x = if (toLeft) h * 0.47f else w - h * 0.66f
+                val x = if (toLeft) leftHint else w - h * 0.66f
                 drawLabel(canvas, if (toLeft) "← $seconds" else "$seconds →", x, h * 0.74f, h * 0.15f)
                 drawLabel(canvas, context.getString(
                     if (toLeft) R.string.game_hold_left else R.string.game_hold_right
@@ -816,7 +881,7 @@ class FlyGame(context: Context) : GameView(context) {
             hint = if (target < 0f) -1f else 1f
             drawLabel(canvas, context.getString(
                 if (target < 0f) R.string.game_aim_left else R.string.game_aim_right
-            ), if (target < 0f) h * 0.47f else w - h * 0.66f, h * 0.82f, h * 0.05f)
+            ), if (target < 0f) leftHint else w - h * 0.66f, h * 0.82f, h * 0.05f)
         }
         // Beside the hint, not over it.
         drawPhotoText(canvas, w / 2f - hint * h * 0.3f, h)

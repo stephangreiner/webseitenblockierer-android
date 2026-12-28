@@ -4,9 +4,15 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.appcompat.app.AppCompatActivity
+import android.util.Size
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.UseCase
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -17,11 +23,18 @@ import java.io.File
  * position, and at the photo rings of the back-extension game ([FlyGame]). The
  * pictures stay in the app and can be shared from the start screen ("Fotos"
  * dropdown). No preview is shown; the camera is only bound while a session with
- * photos runs.
+ * photos or with [meter] runs.
  *
  * [widest]: use the smallest zoom the camera offers, so that face and arms fit in.
+ * [photos]: pictures can be taken; without, the camera only feeds the [meter].
+ * [meter]: gets the running camera pictures to measure the face; nothing is stored.
  */
-class TrainingPhotos(private val activity: AppCompatActivity, private val widest: Boolean = false) {
+class TrainingPhotos(
+    private val activity: AppCompatActivity,
+    private val widest: Boolean = false,
+    private val photos: Boolean = true,
+    private val meter: FaceMeter? = null
+) {
 
     companion object {
         private const val DIR = "fotos"
@@ -69,11 +82,12 @@ class TrainingPhotos(private val activity: AppCompatActivity, private val widest
                 val p = future.get()
                 // The session may have ended before the camera was ready.
                 if (closed) return@addListener
-                val ic = ImageCapture.Builder()
+                val ic = if (photos) ImageCapture.Builder()
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                    .build()
+                    .build() else null
+                val uses = listOfNotNull<UseCase>(ic, meter?.let { analysis(it) })
                 p.unbindAll()
-                val camera = p.bindToLifecycle(activity, CameraSelector.DEFAULT_FRONT_CAMERA, ic)
+                val camera = p.bindToLifecycle(activity, CameraSelector.DEFAULT_FRONT_CAMERA, *uses.toTypedArray())
                 if (widest) {
                     camera.cameraInfo.zoomState.value?.let {
                         camera.cameraControl.setZoomRatio(it.minZoomRatio)
@@ -86,6 +100,26 @@ class TrainingPhotos(private val activity: AppCompatActivity, private val widest
                 capture = null
             }
         }, ContextCompat.getMainExecutor(activity))
+    }
+
+    /** Large enough that the eyes are still some 50 pixels apart at arm's length. */
+    @androidx.annotation.OptIn(ExperimentalGetImage::class)
+    private fun analysis(meter: FaceMeter): ImageAnalysis {
+        val analysis = ImageAnalysis.Builder()
+            .setResolutionSelector(
+                ResolutionSelector.Builder().setResolutionStrategy(
+                    ResolutionStrategy(Size(1280, 960),
+                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)
+                ).build()
+            )
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+        analysis.setAnalyzer(ContextCompat.getMainExecutor(activity)) { image ->
+            // The screen turns to landscape after the start, and may be held either way.
+            activity.window.decorView.display?.let { analysis.targetRotation = it.rotation }
+            meter.analyze(image)
+        }
+        return analysis
     }
 
     /** Take a picture now and store it as [name].jpg; [onSaved] follows only on success. */
@@ -116,5 +150,6 @@ class TrainingPhotos(private val activity: AppCompatActivity, private val widest
         } catch (_: Exception) {
         }
         capture = null
+        meter?.close()
     }
 }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Draw the blocking overlay on top of the browser -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -17,6 +18,11 @@
     <!-- Training photos with the front camera (optional) -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+
+    <!-- The face detection (ML Kit) would bring internet access along, only to report
+         usage statistics to Google. The app stays offline: no permission, and
+         without the reporting service (below) nothing is collected for sending. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
     <!-- Android 11+ package visibility: needed so we can launch a browser with an
          ACTION_VIEW intent to send the user off a blocked page to a neutral page. -->
@@ -92,6 +98,11 @@
             android:name=".TrainingService"
             android:exported="false"
             android:foregroundServiceType="health" />
+
+        <!-- See INTERNET above. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
 
         <receiver
             android:name=".ReminderReceiver"

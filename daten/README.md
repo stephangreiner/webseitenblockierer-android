@@ -31,6 +31,7 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `rep` | von der App gezählte Wiederholung |
 | `foto` | Foto, Nummer der Liegestütze bzw. des Tors (Kurvenflug) |
 | `zittern` | Kurvenflug: Zittern der ganzen Runde in Grad, am Ende (ab 2.3.0) |
+| `arme` | Kurvenflug, Armhaltung (ab 2.4.0): Augenabstand in Bildpunkten (0 = kein Gesicht), Kopf seitlich gedreht und geneigt (Grad), Bildhelligkeit 0–255, angezeigter Abstand in % vom Start (0 = noch keiner) |
 | `rh` | Rückenheber: geglättet, Ruhelage, Schwelle unten, oben |
 
 ## Aufnahmen (Google Pixel 10a, Android 17)
@@ -64,6 +65,8 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `2026-12-26_11-08-46_rueckenheber.csv` | Rückenheber (Spiel 2.0, Lenkrad) | 76 s | 6 | keine, nur gehalten | Ab ~14 s Handy absichtlich flach nach vorn gestreckt (zum Ausprobieren, kommt nicht mehr vor). |
 | `2026-12-28_11-10-44_rueckenheber.csv` | Rückenheber (Kurvenflug 2.1.0) | 93 s | 0 | keine, nur gehalten | Nutzer: Lenken sehr intuitiv, anstrengend, steilere Kurven gingen noch länger. Wirksam nur mit steifem Oberkörper und steifen Armen. |
 | `2026-12-28_18-25-23_rueckenheber.csv` | Rückenheber (Kurvenflug), Querstellen getestet | 59 s | 0 | keine, nur gehalten | Normal begonnen, in der Mitte (24–44 s) das Handy zwischen den Handflächen abwechselnd nach rechts und links quergestellt. |
+| `2026-12-28_20-03-22_rueckenheber.csv` | Rückenheber (Kurvenflug), Vergleich Armhaltung | 95 s | 0 | keine, nur gehalten | Nutzer: 0–51 s Arme ganz gestreckt, 52–70 s Pause, 70–95 s leicht angewinkelt. Aus den Sensoren nicht sicher zu unterscheiden. |
+| `2026-12-28_20-06-08_rueckenheber.csv` | Rückenheber (Kurvenflug), Vergleich Armhaltung mit Fotos | 63 s | 0 | keine, nur gehalten | Nutzer: erst gestreckt, dann angewinkelt, Zeitpunkt unbekannt. Augenabstand auf den Fotos: Tor 20 (27,8 s) ~235, Tor 30 (40,4 s) ~375, Tor 40 (55,6 s) ~330 Bildpunkte. |
 
 ## Erkenntnisse
 
@@ -198,3 +201,9 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
   24–30°, ±9°) und kommen nur auf Geraden. „Geradeaus" wandert mit (τ = 2 s),
   solange kein Ballon da ist, denn die erste Richtung kann weit daneben liegen
   (10-48: rund 100°).
+- **Armhaltung per Kamera (2.4.0, Versuch):** Die Sensoren trennen gestreckte und
+  angewinkelte Arme nicht, die Gesichtsgröße auf drei Fotos aus 20-06 schon
+  (235 gegen 330–375 Bildpunkte, also 63–71 % des Abstands). Darum gilt unter
+  82 % vom Start „zu nah" und ab 88 % wieder „gestreckt" (`ArmPosture.kt`). Diese
+  Grenzen sind geraten und mit `arme`-Zeilen aus echten Runden zu prüfen, ebenso
+  ob das Gesicht auch bei stark gedrehtem Lenkrad gefunden wird.

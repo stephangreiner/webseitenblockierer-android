@@ -10,7 +10,8 @@ dazu bei Kniebeugen die erkannten echten Sprünge (Freier Fall) und Drehungen,
 bei Klimmzügen die Zählung mit Taschen-Logik (erst zählen, wenn das Handy ruhig
 liegt; beim Herausnehmen aufhören und die letzten 1,5 s streichen) und bei
 Rückenhebern die Spannweite der Neigung (Schwerkraft z) und was das Flugspiel
-daraus macht (Haltezeit, Lenkeinschlag, Tempo, Lenkwinkel, Randbereich, Zittern). Nur Standardbibliothek.
+daraus macht (Haltezeit, Lenkeinschlag, Tempo, Lenkwinkel, Randbereich, Zittern),
+dazu die Armhaltung aus der Kamera, falls aufgezeichnet. Nur Standardbibliothek.
 
 Die Konstanten unten müssen zu denen in der App passen.
 """
@@ -32,6 +33,7 @@ CALIB_S, CALIB_RANGE, CALIB_MAX_S = 1.0, 4.0, 8.0
 FOLLOW_TAU, NEUTRAL_MAX, FLAT, UPRIGHT = 15.0, 35.0, 60.0, 50.0
 LEAN_POOR = 35.0                      # Randbereich der Wasserwaage
 AIM_MIN = 15.0                        # Querstellen: ab hier trifft man den ersten Ballon (FlyGame)
+ARMS_CLOSE, ARMS_STRETCHED = 82, 88    # ArmPosture: Abstand in % vom Start
 TREMOR_TAU, TREMOR_MIN_S = 0.08, 10   # Tremor: Zittern in Grad
 JUMP_SMOOTH_TAU, JUMP_FREE_FALL, JUMP_LANDED, JUMP_MIN_FLIGHT = 0.04, 1.0, 6.0, 0.12
 JUMP_PAUSE = 0.5                      # Nachfedern nach der Landung ist kein Sprung
@@ -149,6 +151,7 @@ def analyse(path):
         print(f"  Neigung (Schwerkraft z) 5–95 %: {z[len(z) // 20]:.2f} … {z[len(z) * 19 // 20]:.2f} m/s²")
     if ex == "Rückenheber" and grav:
         fly(grav, rows.get("gyro", []), rows.get("grot", []))
+        arms(rows)
     if ex in STEER and grav:
         dead, full = STEER[ex]
         side = [-g[1] for g in grav]
@@ -291,6 +294,27 @@ def tremor(gyro, holding):
             secs.append(math.degrees(math.sqrt(total / elapsed)))
             total = elapsed = 0.0
     return sorted(secs)[len(secs) // 2] if len(secs) >= TREMOR_MIN_S else None
+
+
+def arms(rows):
+    """Armhaltung aus den arme-Zeilen: gefundene Gesichter je Lenkwinkel, Abstand, Anteil je Haltung."""
+    data = [r for r in rows.get("arme", []) if len(r) >= 6]
+    if not data:
+        return
+    grav, i, seen = rows.get("grav", []), 0, {False: [0, 0], True: [0, 0]}
+    for r in data:
+        i = grav_at(grav, r[0], i)
+        steep = bool(grav) and abs(grav[i][2]) > WHEEL_FULL / 2
+        seen[steep][0] += r[1] > 0
+        seen[steep][1] += 1
+    share = " / ".join(f"{100 * a / b:.0f} %" if b else "–" for a, b in seen.values())
+    print(f"  Armhaltung: Gesicht gefunden (gerade / stark gelenkt) {share}")
+    d = sorted(r[5] for r in data if r[1] > 0 and r[5] > 0)
+    if d:
+        n = len(d)
+        print(f"    Abstand vom Start: 10 % {d[n // 10]:.0f}, Mitte {d[n // 2]:.0f}, 90 % {d[n * 9 // 10]:.0f}; "
+              f"zu nah {100 * sum(x < ARMS_CLOSE for x in d) / n:.0f} %, "
+              f"gestreckt {100 * sum(x > ARMS_STRETCHED for x in d) / n:.0f} % der Messungen")
 
 
 def grav_at(grav, t, i):

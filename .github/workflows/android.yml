@@ -87,6 +87,19 @@ jobs:
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs \
             app/build/outputs/apk/debug/app-debug.apk | grep -E 'certificate (DN|SHA-256)' | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # Die App soll offline bleiben; Bibliotheken (ML Kit) bringen die
+      # Internet-Berechtigung sonst unbemerkt mit.
+      - name: Berechtigungen prüfen
+        run: |
+          rechte=$("$ANDROID_HOME/build-tools/34.0.0/aapt2" dump permissions \
+            app/build/outputs/apk/debug/app-debug.apk)
+          echo "$rechte"
+          ls -l app/build/outputs/apk/debug/app-debug.apk
+          if echo "$rechte" | grep -q 'android.permission.INTERNET'; then
+            echo "::error::Die APK enthält die Internet-Berechtigung."
+            exit 1
+          fi
+
       - name: Upload APK as build artifact
         uses: actions/upload-artifact@v4
         with:

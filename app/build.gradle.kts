@@ -21,6 +21,8 @@ android {
         targetSdk = 34
         versionCode = 17
         versionName = "2.4.0"
+        // Face detection brings native code: only for phones, not for emulators.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {
@@ -62,6 +64,10 @@ android {
     }
     buildFeatures {
         viewBinding = true
+    }
+    // Compressed native code keeps the download small.
+    packaging {
+        jniLibs.useLegacyPackaging = true
     }
 }
 

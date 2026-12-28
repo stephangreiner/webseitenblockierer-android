@@ -19,8 +19,8 @@ android {
         applicationId = "com.webseitenblockierer.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 14
-        versionName = "2.1.0"
+        versionCode = 16
+        versionName = "2.3.0"
     }
 
     signingConfigs {
@@ -70,7 +70,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
-    // Push-up photos with the front camera.
+    // Training photos with the front camera.
     implementation("androidx.camera:camera-camera2:1.3.4")
     implementation("androidx.camera:camera-lifecycle:1.3.4")
 }

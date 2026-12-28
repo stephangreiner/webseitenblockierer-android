@@ -9,8 +9,12 @@ import android.graphics.Path
 import android.graphics.Shader
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.tan
 import kotlin.random.Random
 
 /**
@@ -25,9 +29,20 @@ import kotlin.random.Random
  * they go up to full lock and get longer, and the rings get smaller.
  *
  * Through a ring: points, a streak raises them (up to ×5). A whole curve without
- * a miss: bonus. Missing a ring ends the streak, nothing more. Leaning a little
+ * a miss: bonus. Missing a ring ends the streak, nothing more. With photos on
+ * ([enablePhotos]) every 10th ring is a marked photo ring. Leaning a little
  * forward or back changes the speed ([setSteer]). The course waits until the
  * posture is calibrated and while the phone lies flat ([setReady]).
+ *
+ * After every pair of curves comes a straight for aiming ([aiming], [setAim]):
+ * balloons float left and right, turning the phone sideways turns the nose of the
+ * glider, and holding it on a balloon for a moment collects it. A balloon that
+ * gets away costs nothing.
+ *
+ * The whole width is used: in curves the glider slides to the side it flies to,
+ * and the edges show instruments ([setPosture]): left a level for the lean with
+ * the speed, right the angle of the wheel with the best one held so far
+ * ([bestAngle]) and how much of the curve was held. They only inform.
  *
  * Units: 1 = radius of the widest ring; distances run along the course.
  */
@@ -37,9 +52,17 @@ class FlyGame(context: Context) : GameView(context) {
     private class Piece(val start: Float, val end: Float, val bend: Float) {
         var missed = false
         var rings = 0
+        /** Distance and time the wheel was held to the right side, for the display. */
+        var heldDistance = 0f
+        var heldSeconds = 0f
+        /** Side of the first balloon on a straight for aiming, 0 = none. */
+        var balloonSide = 0f
     }
 
-    private class Ring(val at: Float, val x: Float, val radius: Float, val piece: Piece) {
+    /** [number] counts from 1; every [PHOTO_EVERY]th ring can be a photo ring. */
+    private class Ring(
+        val at: Float, val x: Float, val radius: Float, val piece: Piece, val number: Int
+    ) {
         var done = false
         var hit = false
     }
@@ -59,18 +82,50 @@ class FlyGame(context: Context) : GameView(context) {
         private const val WHEEL_EASE = 0.10f   // s
         private const val HINT_BEND = 0.35f
         private const val CURVE_BONUS = 5
+        private const val PHOTO_EVERY = 10
+        private const val PHOTO_HINT = 3f      // s before the photo ring
+
+        /** The best angle must be held this long; in steps of a tenth of it. */
+        private const val BEST_SECONDS = 1f
+        private const val BEST_STEPS = 10
+
+        // Aiming, degrees sideways. Recorded: held at 25–35°, up to 14° while only
+        // steering, so a balloon never starts below that (AIM_FIRST - AIM_ROOM).
+        private const val AIM_FIRST = 24f
+        private const val AIM_STEP = 1.5f      // further out per stage
+        private const val AIM_ROOM = 9f
+        private const val AIM_EASE = 0.08f     // s
+        private const val AIM_LEAD = 1.6f      // s before the first balloon
+        private const val AIM_WINDOW = 3f      // s to turn to a balloon, plus the holding
+        private const val AIM_REST = 1.2f      // s after the last one
+        private const val BALLOON_POINTS = 5
+        private const val AIM_HEIGHT = 0.42f   // view heights
 
         // Camera
         private const val BANK = 34f           // degrees at full lock, like the phone itself
         private const val HORIZON = 0.44f      // view heights
-        private const val FOCAL = 0.9f
-        private const val PLANE_Z = 3f
-        private const val CAMERA_UP = 0.55f
-        private const val CAMERA_FOLLOW = 0.7f
+        private const val FOCAL = 1.1f
+        private const val PLANE_Z = 1.8f
+        private const val CAMERA_UP = 0.3f
+        private const val CAMERA_FOLLOW = 0.85f
+        // In a curve the glider slides this far to the side (view heights), less if
+        // the view is narrow: SLIDE_ROOM is kept for wings and instruments.
+        private const val SLIDE = 0.45f
+        private const val SLIDE_ROOM = 0.67f
+        private const val SLIDE_EASE = 0.35f   // s
         private const val GROUND = -3.2f
         private const val CURVE = 0.055f       // sideways bend of the drawn course
         private const val TURN_RATE = 0.32f    // rad/s of the view at full bend
-        private const val RING_WIDTH = 0.13f   // thickness of a ring
+        private const val RING_WIDTH = 0.09f   // thickness of a ring
+
+        // Instruments at the edges (view heights)
+        private const val BAR_TOP = 0.34f
+        private const val BAR_BOTTOM = 0.80f
+        private const val BAR_HALF = 0.032f    // half width
+        private const val BAR_EDGE = 0.15f     // middle of the outer bar from the edge
+        private const val BAR_GAP = 0.19f      // to the second bar
+        private const val LEVEL_RANGE = 45f    // degrees up and down
+        private const val ANGLE_RANGE = 50f    // degrees
 
         private val SKY_TOP = Color.rgb(28, 60, 120)
         private val SKY_LOW = Color.rgb(250, 190, 140)
@@ -80,6 +135,11 @@ class FlyGame(context: Context) : GameView(context) {
         private val RING_NEXT = Color.rgb(255, 245, 190)
         private val RING_GOOD = Color.rgb(130, 240, 150)
         private val RING_BAD = Color.rgb(225, 95, 85)
+        private val RING_PHOTO = Color.rgb(255, 120, 215)
+        private val RING_PHOTO_NEXT = Color.rgb(255, 175, 235)
+        private val BAR_BACK = Color.argb(150, 10, 20, 40)
+        private val BAR_GOOD = Color.rgb(130, 240, 150)
+        private val BAR_EDGE_COLOR = Color.rgb(255, 150, 60)
     }
 
     private var ready = false
@@ -89,9 +149,39 @@ class FlyGame(context: Context) : GameView(context) {
     private var scroll = 0f        // ground, also moves while waiting
     private var heading = 0f       // for the mountains and clouds
     private var offset = 0f        // glider beside the course
+    private var slide = 0f         // follows the wheel, moves the glider sideways
+    // Posture for the instruments, see FlyControl.
+    private var lean = 0f
+    private var leanFront = 0f
+    private var leanBack = 0f
+    private var angle = 0f
+    /** Steepest angle held in a curve for [BEST_SECONDS], in degrees; set before the start. */
+    var bestAngle = 0f
+    /** The same for this round only. */
+    var roundAngle = 0f
+        private set
+    /** The phone can measure turning sideways; set before the start. */
+    var aiming = false
+    private var aimTarget = 0f
+    private var aim = 0f
+    private var balloonPiece: Piece? = null
+    private var balloon = 0        // 0 = first, 1 = second, 2 = both done
+    private var balloonHeld = 0f   // s
+    private var popUntil = 0f
+    private var popAt = 0f         // degrees
+
+    private val angleSteps = FloatArray(BEST_STEPS)
+    private var angleStep = 0
+    private var stepTime = 0f
+    private var stepLow = Float.MAX_VALUE
     private var streak = 0
     private var missUntil = 0f
     private var bonusUntil = 0f
+    private var ringCount = 0
+    /** Takes a photo at a photo ring; null = no photo rings. */
+    private var takePhoto: ((Int) -> Unit)? = null
+    private var photosSaved = 0
+    private var photoShownUntil = 0f
 
     private val pieces = ArrayList<Piece>()
     private val rings = ArrayList<Ring>()
@@ -122,9 +212,21 @@ class FlyGame(context: Context) : GameView(context) {
         scroll = 0f
         heading = 0f
         offset = 0f
+        slide = 0f
+        aimTarget = 0f
+        aim = 0f
+        balloonPiece = null
+        balloon = 0
+        balloonHeld = 0f
+        popUntil = 0f
+        roundAngle = 0f
+        clearAngleSteps()
         streak = 0
         missUntil = 0f
         bonusUntil = 0f
+        ringCount = 0
+        photosSaved = 0
+        photoShownUntil = 0f
         rings.clear()
         pieces.clear()
         pieces.add(Piece(0f, LEAD_IN, 0f))
@@ -142,6 +244,35 @@ class FlyGame(context: Context) : GameView(context) {
         this.ready = ready
     }
 
+    /**
+     * For the instruments, in degrees: [lean] from the neutral posture (+ = forward),
+     * [front] and [back] = where it gets too far, [angle] of the wheel (- = left).
+     */
+    fun setPosture(lean: Float, front: Float, back: Float, angle: Float) {
+        this.lean = lean
+        leanFront = front
+        leanBack = back
+        this.angle = angle
+    }
+
+    /** Phone turned sideways in degrees, - = nose left, + = nose right. */
+    fun setAim(degrees: Float) {
+        aimTarget = degrees.coerceIn(-60f, 60f)
+    }
+
+    /** The camera is ready: mark the photo rings and call [take] with the ring's number there. */
+    fun enablePhotos(take: (Int) -> Unit) {
+        takePhoto = take
+    }
+
+    /** A picture was stored. */
+    fun onPhotoSaved() {
+        photosSaved++
+        photoShownUntil = time + 1.6f
+    }
+
+    private fun isPhotoRing(r: Ring) = takePhoto != null && r.number % PHOTO_EVERY == 0
+
     // --- Course -------------------------------------------------------------
 
     /** Radius of the rings: 1.0 .. 0.72. */
@@ -154,7 +285,11 @@ class FlyGame(context: Context) : GameView(context) {
     private fun extendCourse() {
         while (courseEnd < dist + VIEW + 10f) {
             if (pieces.last().bend != 0f) {
-                addPiece(SPEED * (2.4f - 0.2f * (stage - 1)), 0f)
+                // After the second curve of a pair: aiming.
+                if (aiming && mirrorLength == 0f) {
+                    addPiece(SPEED * (AIM_LEAD + 2 * (AIM_WINDOW + balloonSeconds()) + AIM_REST), 0f,
+                        if (Random.nextBoolean()) 1f else -1f)
+                } else addPiece(SPEED * (2.4f - 0.2f * (stage - 1)), 0f)
             } else if (mirrorLength > 0f) {
                 addPiece(mirrorLength, mirrorBend)
                 mirrorLength = 0f
@@ -173,15 +308,19 @@ class FlyGame(context: Context) : GameView(context) {
         }
     }
 
-    private fun addPiece(length: Float, bend: Float) {
+    /** Holding time for a balloon: 0.8 .. 1.6 s. */
+    private fun balloonSeconds() = 0.8f + 0.2f * (stage - 1)
+
+    private fun addPiece(length: Float, bend: Float, balloonSide: Float = 0f) {
         val piece = Piece(courseEnd, courseEnd + length, bend)
+        piece.balloonSide = balloonSide
         pieces.add(piece)
         courseEnd = piece.end
         while (nextRingAt < courseEnd) {
             // In a curve the ring sits on the course (just hold); on a straight it
-            // may be a little to the side from stage 2 on.
-            val side = if (bend == 0f && stage >= 2) (Random.nextFloat() - 0.5f) * 0.9f else 0f
-            rings.add(Ring(nextRingAt, side, ringRadius(), piece))
+            // may be a little to the side from stage 2 on, but not while aiming.
+            val side = if (bend == 0f && balloonSide == 0f && stage >= 2) (Random.nextFloat() - 0.5f) * 0.9f else 0f
+            rings.add(Ring(nextRingAt, side, ringRadius(), piece, ++ringCount))
             piece.rings++
             nextRingAt += ringSpacing()
         }
@@ -197,16 +336,21 @@ class FlyGame(context: Context) : GameView(context) {
 
     override fun update(dt: Float, w: Float, h: Float) {
         wheel += (wheelTarget - wheel) * (dt / (WHEEL_EASE + dt))
+        aim += (aimTarget - aim) * (dt / (AIM_EASE + dt))
+        slide += (wheel - slide) * (dt / (SLIDE_EASE + dt))
         val step = SPEED * speedFactor * dt
         scroll += step
         if (!ready) {
             offset -= offset * (dt / (SETTLE + dt))
+            clearAngleSteps()
             return
         }
         val before = pieceAt(dist)
         dist += step
         val bend = bendIn(before, dist)
         heading += bend * TURN_RATE * speedFactor * dt
+        trackHold(before, bend, step, dt)
+        updateBalloon(before, dt)
         val goal = (DRIFT * (wheel - bend)).coerceIn(-MAX_OFFSET, MAX_OFFSET)
         // Faster flight also reacts faster: the same distance settles the glider.
         val k = dt * speedFactor
@@ -227,6 +371,8 @@ class FlyGame(context: Context) : GameView(context) {
                 missUntil = time + 0.4f
                 soundBad()
             }
+            // Also after a miss: the picture shows the posture.
+            if (isPhotoRing(r)) takePhoto?.invoke(r.number)
         }
         if (dist >= before.end && before.bend != 0f && before.rings > 0 && !before.missed) {
             // The whole curve held.
@@ -235,8 +381,79 @@ class FlyGame(context: Context) : GameView(context) {
             soundGreat(0.15f)
         }
         rings.removeAll { it.at < dist - PLANE_Z }
-        while (pieces.size > 1 && pieces[0].end < dist) pieces.removeAt(0)
+        while (pieces.size > 1 && pieces[0].end + SPEED < dist) pieces.removeAt(0)
         extendCourse()
+    }
+
+    /** Direction of the balloon on show in degrees, 0 = none. */
+    private fun balloonAt(): Float {
+        val p = balloonPiece ?: return 0f
+        if (balloon > 1) return 0f
+        return p.balloonSide * (if (balloon == 0) 1f else -1f) * (AIM_FIRST + AIM_STEP * (stage - 1))
+    }
+
+    /** A balloon is waiting to be aimed at. */
+    val balloonShown: Boolean get() = balloonAt() != 0f
+
+    private fun updateBalloon(p: Piece, dt: Float) {
+        val first = p.start + SPEED * AIM_LEAD
+        val last = p.end - SPEED * AIM_REST
+        if (p.balloonSide == 0f || dist < first || dist > last) {
+            balloonPiece = null
+            return
+        }
+        if (balloonPiece !== p) {
+            balloonPiece = p
+            balloon = 0
+            balloonHeld = 0f
+        }
+        // The first one leaves after half the way, so both sides get their turn.
+        if (balloon == 0 && dist > (first + last) / 2f) {
+            balloon = 1
+            balloonHeld = 0f
+        }
+        val at = balloonAt()
+        if (at == 0f) return
+        // Slipping off for a moment only lets the time run back.
+        balloonHeld = if (abs(aim - at) < AIM_ROOM) balloonHeld + dt else maxOf(0f, balloonHeld - dt)
+        if (balloonHeld < balloonSeconds()) return
+        score += BALLOON_POINTS * pointsFactor
+        popAt = at
+        popUntil = time + 0.6f
+        balloon++
+        balloonHeld = 0f
+        soundGreat()
+    }
+
+    /** For the display: how much of the curve is held, and the best angle. */
+    private fun trackHold(p: Piece, bend: Float, step: Float, dt: Float) {
+        // Held = the wheel matches the curve well enough for the rings.
+        if (p.bend != 0f && abs(DRIFT * (wheel - bend)) < ringRadius()) {
+            p.heldDistance += step
+            p.heldSeconds += dt
+        }
+        // The best angle counts only in a curve and to its side, so turning the
+        // phone away at the end of a round is no record.
+        if (abs(bend) < HINT_BEND || angle * bend <= 0f) {
+            clearAngleSteps()
+            return
+        }
+        stepLow = minOf(stepLow, abs(angle))
+        stepTime += dt
+        if (stepTime < BEST_SECONDS / BEST_STEPS) return
+        angleSteps[angleStep] = stepLow
+        angleStep = (angleStep + 1) % BEST_STEPS
+        stepTime = 0f
+        stepLow = Float.MAX_VALUE
+        // The lowest of the last second: that much was really held.
+        roundAngle = maxOf(roundAngle, angleSteps.min())
+        bestAngle = maxOf(bestAngle, roundAngle)
+    }
+
+    private fun clearAngleSteps() {
+        angleSteps.fill(0f)
+        stepTime = 0f
+        stepLow = Float.MAX_VALUE
     }
 
     // --- Drawing ------------------------------------------------------------
@@ -244,7 +461,10 @@ class FlyGame(context: Context) : GameView(context) {
     override fun drawGame(canvas: Canvas, w: Float, h: Float) {
         val cx = w / 2f
         val horizon = h * HORIZON
-        val camX = offset * CAMERA_FOLLOW
+        // The camera stays behind in curves, so the glider and the rings next to it
+        // move to the side; how they lie to each other does not change.
+        val side = slide * (w / 2f - SLIDE_ROOM * h).coerceIn(0f, SLIDE * h)
+        val camX = offset * CAMERA_FOLLOW - side * PLANE_Z / (FOCAL * h)
 
         canvas.save()
         // The phone is turned like the wheel; turning the world back by the same
@@ -272,13 +492,14 @@ class FlyGame(context: Context) : GameView(context) {
             if (ahead < 0f || ahead > VIEW) continue
             drawRing(canvas, r, ahead, h, cx, horizon, camX, r === next)
         }
+        // The place turns with the world, the glider itself banks with the phone.
+        canvas.save()
+        canvas.translate(cx + (offset - camX) * FOCAL * h / PLANE_Z,
+            horizon + CAMERA_UP * FOCAL * h / PLANE_Z)
+        canvas.rotate(wheel * BANK)
+        drawGlider(canvas, h)
         canvas.restore()
 
-        drawGlider(canvas, h, cx + (offset - camX) * FOCAL * h / PLANE_Z,
-            horizon + CAMERA_UP * FOCAL * h / PLANE_Z)
-
-        canvas.save()
-        canvas.rotate(-wheel * BANK, cx, h * 0.55f)
         for (r in rings) {
             val ahead = r.at - dist
             if (ahead < 0f && ahead > -PLANE_Z * 0.7f) {
@@ -287,6 +508,9 @@ class FlyGame(context: Context) : GameView(context) {
         }
         canvas.restore()
 
+        drawBalloon(canvas, w, h)
+        drawLevel(canvas, h)
+        drawAngle(canvas, w, h)
         drawTexts(canvas, w, h)
     }
 
@@ -357,9 +581,11 @@ class FlyGame(context: Context) : GameView(context) {
         val a = i.toInt().coerceAtMost(curveX.size - 2)
         val course = curveX[a] + (curveX[a + 1] - curveX[a]) * (i - a)
         val scale = FOCAL * h / (ahead + PLANE_Z)
+        val photo = isPhotoRing(r)
         val color = when {
             r.done && r.hit -> RING_GOOD
             r.done -> RING_BAD
+            photo -> if (next) RING_PHOTO_NEXT else RING_PHOTO
             next -> RING_NEXT
             else -> RING
         }
@@ -371,47 +597,196 @@ class FlyGame(context: Context) : GameView(context) {
         line.strokeWidth = maxOf(RING_WIDTH * scale, h * 0.004f)
         canvas.drawCircle(cx + (course + r.x - camX) * scale, horizon + CAMERA_UP * scale,
             r.radius * scale, line)
+        if (photo && !r.done) {
+            drawCameraSign(canvas, cx + (course + r.x - camX) * scale,
+                horizon + (CAMERA_UP - r.radius) * scale, maxOf(0.42f * scale, h * 0.022f), line.alpha)
+        }
     }
 
-    /** The glider from behind; it leans a little more than the phone. */
-    private fun drawGlider(canvas: Canvas, h: Float, x: Float, y: Float) {
-        val s = h * 0.125f * (if (flashing) 1.08f else 1f)
+    /** A small camera standing on top of a photo ring; [s] = half its width. */
+    private fun drawCameraSign(canvas: Canvas, x: Float, bottom: Float, s: Float, alpha: Int) {
+        val y = bottom - s * 0.95f
+        fill.color = Color.WHITE
+        fill.alpha = alpha
+        canvas.drawRoundRect(x - s * 0.4f, y - s * 0.95f, x + s * 0.4f, y, s * 0.15f, s * 0.15f, fill)
+        canvas.drawRoundRect(x - s, y - s * 0.7f, x + s, y + s * 0.7f, s * 0.2f, s * 0.2f, fill)
+        fill.color = Color.rgb(150, 40, 115)
+        fill.alpha = alpha
+        canvas.drawCircle(x, y, s * 0.45f, fill)
+    }
+
+    /**
+     * The glider from behind; it leans a little more than the phone. Its nose turns
+     * sideways exactly like the phone ([aim]): points are given in 3D (x right,
+     * y down, z forward), turned about the vertical and drawn with some depth.
+     */
+    private fun drawGlider(canvas: Canvas, h: Float) {
+        val s = h * 0.25f * (if (flashing) 1.08f else 1f)
         val miss = time < missUntil
+        val turn = Math.toRadians(aim.toDouble())
+        val c = cos(turn).toFloat()
+        val n = sin(turn).toFloat()
+        fun depth(x: Float, z: Float) = s / (1f + 0.25f * (z * c - x * n))
+        fun px(x: Float, z: Float) = (x * c + z * n) * depth(x, z)
+        // Seen a little from above, so the nose stands out above the wings.
+        fun py(x: Float, y: Float, z: Float) = (y - 0.24f * (z * c - x * n)) * depth(x, z)
+        // Corners as x, y, z.
+        fun shape(color: Int, vararg p: Float) {
+            path.reset()
+            for (i in p.indices step 3) {
+                val x = px(p[i], p[i + 2])
+                val y = py(p[i], p[i + 1], p[i + 2])
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            fill.color = color
+            canvas.drawPath(path, fill)
+        }
+        fun ball(color: Int, x: Float, y: Float, z: Float, r: Float) {
+            fill.color = color
+            canvas.drawCircle(px(x, z), py(x, y, z), r * depth(x, z), fill)
+        }
+        val body = Color.rgb(60, 120, 150)
         canvas.save()
-        canvas.translate(x, y + steer * h * 0.02f)
+        canvas.translate(0f, steer * h * 0.02f)
         canvas.rotate(wheel * 9f)
+        // The front of the body with the nose, ahead of the wings.
+        shape(body, -0.15f, 0f, 0f, -0.07f, 0f, 1.5f, 0.07f, 0f, 1.5f, 0.15f, 0f, 0f)
+        ball(Color.rgb(255, 214, 90), 0f, 0f, 1.5f, 0.10f)
         // Wings
-        fill.color = if (miss) RING_BAD else Color.rgb(225, 250, 250)
-        path.reset()
-        path.moveTo(0f, -s * 0.10f)
-        path.lineTo(-s * 1.25f, -s * 0.30f)
-        path.lineTo(-s * 1.25f, -s * 0.22f)
-        path.lineTo(0f, s * 0.12f)
-        path.lineTo(s * 1.25f, -s * 0.22f)
-        path.lineTo(s * 1.25f, -s * 0.30f)
-        path.close()
-        canvas.drawPath(path, fill)
+        shape(if (miss) RING_BAD else Color.rgb(225, 250, 250),
+            0f, -0.10f, 0.15f, -1.25f, -0.30f, 0.05f, -1.25f, -0.22f, -0.05f,
+            0f, 0.12f, -0.10f, 1.25f, -0.22f, -0.05f, 1.25f, -0.30f, 0.05f)
         // Wing tips: red = left, green = right, as on real aircraft.
-        fill.color = Color.rgb(240, 70, 70)
-        canvas.drawCircle(-s * 1.25f, -s * 0.26f, s * 0.07f, fill)
-        fill.color = Color.rgb(70, 220, 110)
-        canvas.drawCircle(s * 1.25f, -s * 0.26f, s * 0.07f, fill)
-        // Tail plane, fin and body
-        fill.color = Color.rgb(120, 190, 205)
-        canvas.drawRoundRect(-s * 0.45f, s * 0.02f, s * 0.45f, s * 0.10f, s * 0.04f, s * 0.04f, fill)
-        path.reset()
-        path.moveTo(-s * 0.05f, 0f)
-        path.lineTo(0f, -s * 0.48f)
-        path.lineTo(s * 0.05f, 0f)
-        path.close()
-        canvas.drawPath(path, fill)
-        fill.color = Color.rgb(60, 120, 150)
-        canvas.drawOval(-s * 0.17f, -s * 0.16f, s * 0.17f, s * 0.18f, fill)
+        ball(Color.rgb(240, 70, 70), -1.25f, -0.26f, 0f, 0.07f)
+        ball(Color.rgb(70, 220, 110), 1.25f, -0.26f, 0f, 0.07f)
+        ball(body, 0f, 0.01f, 0f, 0.17f)
+        // Tail plane and fin, closest to the viewer
+        shape(body, -0.13f, 0f, 0f, -0.04f, 0f, -0.6f, 0.04f, 0f, -0.6f, 0.13f, 0f, 0f)
+        val tail = Color.rgb(120, 190, 205)
+        shape(tail, -0.40f, 0.02f, -0.5f, 0.40f, 0.02f, -0.5f, 0.40f, 0.08f, -0.6f, -0.40f, 0.08f, -0.6f)
+        shape(tail, -0.04f, 0.02f, -0.5f, 0f, -0.42f, -0.65f, 0.04f, 0.02f, -0.5f)
         canvas.restore()
+    }
+
+    /** The balloon to aim at, and the cross that shows where the nose points. */
+    private fun drawBalloon(canvas: Canvas, w: Float, h: Float) {
+        fun at(degrees: Float) = w / 2f + tan(Math.toRadians(degrees.toDouble())).toFloat() * h
+        val y = h * AIM_HEIGHT
+        val r = h * 0.075f
+        if (time < popUntil) {
+            // Collected: a growing ring and the points.
+            val t = 1f - (popUntil - time) / 0.6f
+            line.color = BAR_GOOD
+            line.alpha = (255 * (1f - t)).toInt().coerceIn(0, 255)
+            line.strokeWidth = h * 0.015f
+            canvas.drawCircle(at(popAt), y, r * (1f + t), line)
+            drawLabel(canvas, "+$BALLOON_POINTS", at(popAt), y + h * 0.02f, h * 0.07f)
+        }
+        val target = balloonAt()
+        if (!ready || target == 0f) return
+        val x = at(target)
+        val sway = sin(time * 2f) * h * 0.008f
+        line.color = Color.argb(200, 255, 255, 255)
+        line.strokeWidth = h * 0.004f
+        canvas.drawLine(x, y + sway + r, x, y + sway + r * 2.1f, line)
+        fill.color = Color.rgb(235, 80, 95)
+        canvas.drawOval(x - r * 0.85f, y + sway - r, x + r * 0.85f, y + sway + r, fill)
+        fill.color = Color.argb(120, 255, 255, 255)
+        canvas.drawOval(x - r * 0.5f, y + sway - r * 0.7f, x - r * 0.1f, y + sway - r * 0.1f, fill)
+        // Holding time runs around it.
+        if (balloonHeld > 0f) {
+            line.color = BAR_GOOD
+            line.strokeWidth = h * 0.016f
+            val a = r * 1.3f
+            canvas.drawArc(x - a, y - a, x + a, y + a, -90f,
+                360f * (balloonHeld / balloonSeconds()).coerceAtMost(1f), false, line)
+        }
+        val on = abs(aim - target) < AIM_ROOM
+        val cross = at(aim.coerceIn(-42f, 42f))
+        line.color = if (on) BAR_GOOD else Color.WHITE
+        line.strokeWidth = h * 0.008f
+        canvas.drawCircle(cross, y, h * 0.03f, line)
+        canvas.drawLine(cross - h * 0.055f, y, cross + h * 0.055f, y, line)
+        canvas.drawLine(cross, y - h * 0.055f, cross, y + h * 0.055f, line)
+    }
+
+    private fun drawBar(canvas: Canvas, x: Float, top: Float, bottom: Float, h: Float, color: Int) {
+        fill.color = color
+        canvas.drawRect(x - h * BAR_HALF, h * top, x + h * BAR_HALF, h * bottom, fill)
+    }
+
+    private fun drawLabel(canvas: Canvas, label: String, x: Float, y: Float, size: Float) {
+        text.textSize = size
+        canvas.drawText(label, x, y, text)
+    }
+
+    /** Left edge: how far the phone leans forward (up) or back (down), and the speed. */
+    private fun drawLevel(canvas: Canvas, h: Float) {
+        val x = h * BAR_EDGE
+        val middle = (BAR_TOP + BAR_BOTTOM) / 2f
+        val perDegree = (BAR_BOTTOM - BAR_TOP) / 2f / LEVEL_RANGE
+        fun at(degrees: Float) = middle - degrees.coerceIn(-LEVEL_RANGE, LEVEL_RANGE) * perDegree
+        drawBar(canvas, x, BAR_TOP, BAR_BOTTOM, h, BAR_BACK)
+        if (ready) {
+            // Too far for clean steering: only a hint.
+            drawBar(canvas, x, BAR_TOP, at(leanFront), h, BAR_EDGE_COLOR)
+            drawBar(canvas, x, at(leanBack), BAR_BOTTOM, h, BAR_EDGE_COLOR)
+        }
+        // Within this band the speed stays normal.
+        drawBar(canvas, x, at(FlyControl.LEAN_DEAD), at(-FlyControl.LEAN_DEAD), h, BAR_GOOD)
+        if (ready) {
+            val far = lean > leanFront || lean < leanBack
+            fill.color = if (far) BAR_EDGE_COLOR else Color.WHITE
+            line.color = Color.rgb(20, 40, 70)
+            line.strokeWidth = h * 0.007f
+            canvas.drawCircle(x, h * at(lean), h * 0.042f, fill)
+            canvas.drawCircle(x, h * at(lean), h * 0.042f, line)
+        }
+        drawLabel(canvas, context.getString(R.string.game_speed_label), x, h * (BAR_TOP - 0.03f), h * 0.036f)
+        drawLabel(canvas, context.getString(R.string.game_speed, speedFactor), x, h * (BAR_BOTTOM + 0.08f), h * 0.06f)
+    }
+
+    /** Right edge: angle of the wheel with the best mark, and how much of the curve is held. */
+    private fun drawAngle(canvas: Canvas, w: Float, h: Float) {
+        val x = w - h * BAR_EDGE
+        fun at(degrees: Float) =
+            BAR_BOTTOM - (BAR_BOTTOM - BAR_TOP) * (degrees / ANGLE_RANGE).coerceIn(0f, 1f)
+        val now = abs(angle)
+        drawBar(canvas, x, BAR_TOP, BAR_BOTTOM, h, BAR_BACK)
+        drawBar(canvas, x, at(now), BAR_BOTTOM, h, RING_NEXT)
+        line.color = Color.argb(120, 255, 255, 255)
+        line.strokeWidth = h * 0.003f
+        for (d in 10..40 step 10) {
+            canvas.drawLine(x - h * BAR_HALF, h * at(d.toFloat()), x, h * at(d.toFloat()), line)
+        }
+        if (bestAngle > 0f) {
+            line.color = RING_PHOTO
+            line.strokeWidth = h * 0.010f
+            canvas.drawLine(x - h * 0.05f, h * at(bestAngle), x + h * 0.05f, h * at(bestAngle), line)
+        }
+        val best = if (bestAngle > 0f) context.getString(R.string.game_angle_best, bestAngle.roundToInt())
+        else context.getString(R.string.game_angle_label)
+        drawLabel(canvas, best, x, h * (BAR_TOP - 0.03f), h * 0.036f)
+        drawLabel(canvas, context.getString(R.string.game_angle, now.roundToInt()), x, h * (BAR_BOTTOM + 0.08f), h * 0.06f)
+
+        // The curve stays on show for a moment after its end.
+        val shown = pieces.firstOrNull { it.bend != 0f && dist >= it.start && dist < it.end + SPEED }
+        val hx = x - h * BAR_GAP
+        drawBar(canvas, hx, BAR_TOP, BAR_BOTTOM, h, BAR_BACK)
+        if (shown != null) {
+            val part = (shown.heldDistance / (shown.end - shown.start)).coerceIn(0f, 1f)
+            drawBar(canvas, hx, BAR_BOTTOM - (BAR_BOTTOM - BAR_TOP) * part, BAR_BOTTOM, h,
+                if (shown.missed) RING else BAR_GOOD)
+        }
+        drawLabel(canvas, context.getString(R.string.game_held_label), hx, h * (BAR_TOP - 0.03f), h * 0.036f)
+        drawLabel(canvas, context.getString(R.string.game_held, shown?.heldSeconds?.toInt() ?: 0),
+            hx, h * (BAR_BOTTOM + 0.08f), h * 0.06f)
     }
 
     private fun drawTexts(canvas: Canvas, w: Float, h: Float) {
         val y = h * 0.37f
+        var hint = 0f              // side of the hold hint
         if (!ready) {
             text.textSize = h * 0.06f
             canvas.drawText(context.getString(R.string.game_fly_wait), w / 2f, y, text)
@@ -426,11 +801,25 @@ class FlyGame(context: Context) : GameView(context) {
             val left = p.end - RAMP / 2f - dist
             if (abs(p.bend) > HINT_BEND && left > 0f) {
                 val seconds = ceil(left / (SPEED * speedFactor)).toInt()
-                val res = if (p.bend < 0f) R.string.game_hold_left else R.string.game_hold_right
-                text.textSize = h * 0.07f
-                canvas.drawText(context.getString(res, seconds), w / 2f, y, text)
+                // At the edge of that side, below the glider that slides there.
+                val toLeft = p.bend < 0f
+                hint = if (toLeft) -1f else 1f
+                val x = if (toLeft) h * 0.47f else w - h * 0.66f
+                drawLabel(canvas, if (toLeft) "← $seconds" else "$seconds →", x, h * 0.74f, h * 0.15f)
+                drawLabel(canvas, context.getString(
+                    if (toLeft) R.string.game_hold_left else R.string.game_hold_right
+                ), x, h * 0.82f, h * 0.06f)
             }
         }
+        val target = balloonAt()
+        if (target != 0f) {
+            hint = if (target < 0f) -1f else 1f
+            drawLabel(canvas, context.getString(
+                if (target < 0f) R.string.game_aim_left else R.string.game_aim_right
+            ), if (target < 0f) h * 0.47f else w - h * 0.66f, h * 0.82f, h * 0.05f)
+        }
+        // Beside the hint, not over it.
+        drawPhotoText(canvas, w / 2f - hint * h * 0.3f, h)
         if (streak >= 2) {
             text.textAlign = Paint.Align.LEFT
             text.textSize = h * 0.045f
@@ -440,5 +829,19 @@ class FlyGame(context: Context) : GameView(context) {
             )
             text.textAlign = Paint.Align.CENTER
         }
+    }
+
+    /** Below the glider: the photo ring is coming, then that the picture was stored. */
+    private fun drawPhotoText(canvas: Canvas, x: Float, h: Float) {
+        val label = if (time < photoShownUntil) {
+            context.getString(R.string.game_photo_saved, photosSaved)
+        } else {
+            val r = rings.firstOrNull { !it.done && isPhotoRing(it) } ?: return
+            val seconds = (r.at - dist) / (SPEED * speedFactor)
+            if (seconds > PHOTO_HINT) return
+            context.getString(R.string.game_photo_soon, ceil(seconds).toInt().coerceAtLeast(1))
+        }
+        text.textSize = h * 0.055f
+        canvas.drawText(label, x, h * 0.72f, text)
     }
 }

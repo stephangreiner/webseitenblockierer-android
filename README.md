@@ -72,7 +72,17 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
     länger (bis etwa 10 s) und gehen bis zum Vollausschlag. Ganze Kurve ohne
     Fehler: +5. Leicht nach vorn kippen = schneller, nach hinten = langsamer,
     gemessen ab der eigenen Haltung, die sich die App beim Start still merkt
-    („Haltung neu einstellen" misst neu). Statt Wiederholungen zählt die
+    („Haltung neu einstellen" misst neu). In Kurven gleitet der Segler zur Seite;
+    die Ränder zeigen Anzeigen, die nichts am Spiel ändern: **links** eine
+    Wasserwaage fürs Kippen mit dem Tempo (grün = normales Tempo, orange = so
+    weit gekippt, dass das Lenken ungenau wird), **rechts** den Lenkwinkel in
+    Grad mit Bestmarke (1 s in einer Kurve gehalten, bleibt gespeichert) und
+    die Haltezeit der Kurve. Nach der Runde stehen auf dem Startbildschirm
+    Haltezeit, steilster Winkel und wie stark das Handy zitterte.
+    **Zielen:** Nach jedem Kurvenpaar kommt eine Gerade mit zwei Ballons, einer
+    links und einer rechts. Handy querstellen (eine Seite näher zum Gesicht)
+    dreht die Nase des Seglers genauso mit; das Fadenkreuz kurz auf dem Ballon
+    halten sammelt ihn ein (+5). Ein verpasster Ballon kostet nichts. Statt Wiederholungen zählt die
     **Haltezeit**; jede gehaltene Sekunde bringt eine Sekunde Guthaben und
     zählt in der Statistik wie eine Wiederholung. Flach hingelegt pausiert das
     Spiel. Ob der Oberkörper wirklich oben ist, kann das Handy nicht messen.
@@ -107,6 +117,11 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
   Liegestütz ein Foto mit der Frontkamera in der oberen Position (der
   Annäherungssensor prüft, dass das Gesicht weit weg ist). Teilen und Löschen
   im selben Dropdown.
+- **Foto-Tore beim Rückenheber** (Dropdown „Fotos", nur in der Ansicht „Spiel"):
+  Jedes 10. Tor ist rosa und trägt ein Kamerazeichen, 3 Sekunden vorher erscheint
+  ein Hinweis. Beim Tor macht die Frontkamera ein Foto im weitesten Winkel, den
+  sie anbietet, auch wenn das Tor verfehlt wird. Die Fotos bleiben in der App,
+  Teilen und Löschen gelten für alle Trainingsfotos gemeinsam.
 - Statistik pro Tag und Monat.
 - **Aufzeichnung** (Dropdown auf dem Startbildschirm: Aus / An / Teilen… /
   Löschen…): speichert pro Trainingsrunde alle Sensordaten als CSV und teilt sie

@@ -2,6 +2,6 @@
 <paths>
     <!-- ZIP of the movement recordings, shared via the share menu -->
     <cache-path name="export" path="export/" />
-    <!-- Push-up photos, shared via the share menu -->
+    <!-- Training photos, shared via the share menu -->
     <files-path name="fotos" path="fotos/" />
 </paths>

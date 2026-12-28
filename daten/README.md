@@ -29,6 +29,8 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `rot`, `grot` | Rotationsvektor x,y,z,w |
 | `ori` | Azimut, Neigung vorn/hinten, seitlich (Grad) |
 | `rep` | von der App gezählte Wiederholung |
+| `foto` | Foto, Nummer der Liegestütze bzw. des Tors (Kurvenflug) |
+| `zittern` | Kurvenflug: Zittern der ganzen Runde in Grad, am Ende (ab 2.3.0) |
 | `rh` | Rückenheber: geglättet, Ruhelage, Schwelle unten, oben |
 
 ## Aufnahmen (Google Pixel 10a, Android 17)
@@ -60,6 +62,8 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `2026-12-26_17-06-53_kniebeugen.csv` | Kniebeugen (Spiel), zwischendurch tiefes Wippen unten | 71 s | 74 | – | 6 Sprünge. Nutzer: gutes Training, Wippen hilft für hohe Sprünge. |
 | `2026-12-26_10-48-54_rueckenheber.csv` | Rückenheber (Spiel 2.0, Lenkrad) | 101 s | 1 | keine, nur gehalten | Handy aufrecht. Haltung erst ab ~8 s ruhig, vorher stärker gekippt. |
 | `2026-12-26_11-08-46_rueckenheber.csv` | Rückenheber (Spiel 2.0, Lenkrad) | 76 s | 6 | keine, nur gehalten | Ab ~14 s Handy absichtlich flach nach vorn gestreckt (zum Ausprobieren, kommt nicht mehr vor). |
+| `2026-12-28_11-10-44_rueckenheber.csv` | Rückenheber (Kurvenflug 2.1.0) | 93 s | 0 | keine, nur gehalten | Nutzer: Lenken sehr intuitiv, anstrengend, steilere Kurven gingen noch länger. Wirksam nur mit steifem Oberkörper und steifen Armen. |
+| `2026-12-28_18-25-23_rueckenheber.csv` | Rückenheber (Kurvenflug), Querstellen getestet | 59 s | 0 | keine, nur gehalten | Normal begonnen, in der Mitte (24–44 s) das Handy zwischen den Handflächen abwechselnd nach rechts und links quergestellt. |
 
 ## Erkenntnisse
 
@@ -180,3 +184,17 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
   beim Start reicht nicht: In 10-48 lag die erste Haltung weit neben der
   späteren, das hätte 68 s Bremsen bedeutet. Darum folgt die Mitte langsam nach
   (τ = 15 s). Im Spiel zählt die Haltezeit statt der Wiederholungen.
+- **Anzeigen im Kurvenflug (2.3.0):** Die Lenkung selbst ist unverändert. Orange
+  wird die Wasserwaage ab 35° Kippen gegen die Senkrechte: Dort kommen nur noch
+  82 % der Lenkbewegung an. In 11-10 (28.12.) war das etwa 12 % der Zeit der
+  Fall, der größte Lenkwinkel war 38°. Zittern = schneller Anteil (über ~2 Hz)
+  der Gyroskop-Drehung in Grad, Median der Sekundenwerte; gehaltene Runden
+  liegen bei 0,3–0,7°, Runden mit echten Wiederholungen bei 1°.
+- **Zielen durch Querstellen (2.3.0):** Drehung um die Senkrechte aus `grot`
+  (ohne Kompass; `rot` lief anfangs weg), gegen den Uhrzeigersinn = Nase links
+  (mit dem Gyroskop abgeglichen). In 18-25 (28.12.) je Seite 26–40° gehalten,
+  danach wieder 0 ± 3°, Lenkwinkel dabei höchstens 3°. Beim reinen Lenken dreht
+  sich das Handy bis etwa 14° mit, darum treffen Ballons erst ab 15° (Mitte
+  24–30°, ±9°) und kommen nur auf Geraden. „Geradeaus" wandert mit (τ = 2 s),
+  solange kein Ballon da ist, denn die erste Richtung kann weit daneben liegen
+  (10-48: rund 100°).

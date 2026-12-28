@@ -10,7 +10,7 @@ dazu bei Kniebeugen die erkannten echten Sprünge (Freier Fall) und Drehungen,
 bei Klimmzügen die Zählung mit Taschen-Logik (erst zählen, wenn das Handy ruhig
 liegt; beim Herausnehmen aufhören und die letzten 1,5 s streichen) und bei
 Rückenhebern die Spannweite der Neigung (Schwerkraft z) und was das Flugspiel
-daraus macht (Haltezeit, Lenkeinschlag, Tempo). Nur Standardbibliothek.
+daraus macht (Haltezeit, Lenkeinschlag, Tempo, Lenkwinkel, Randbereich, Zittern). Nur Standardbibliothek.
 
 Die Konstanten unten müssen zu denen in der App passen.
 """
@@ -30,6 +30,9 @@ WHEEL_FULL, SIDE_MIN = 5.5, 4.0
 LEAN_DEAD, LEAN_FULL = 6.0, 18.0
 CALIB_S, CALIB_RANGE, CALIB_MAX_S = 1.0, 4.0, 8.0
 FOLLOW_TAU, NEUTRAL_MAX, FLAT, UPRIGHT = 15.0, 35.0, 60.0, 50.0
+LEAN_POOR = 35.0                      # Randbereich der Wasserwaage
+AIM_MIN = 15.0                        # Querstellen: ab hier trifft man den ersten Ballon (FlyGame)
+TREMOR_TAU, TREMOR_MIN_S = 0.08, 10   # Tremor: Zittern in Grad
 JUMP_SMOOTH_TAU, JUMP_FREE_FALL, JUMP_LANDED, JUMP_MIN_FLIGHT = 0.04, 1.0, 6.0, 0.12
 JUMP_PAUSE = 0.5                      # Nachfedern nach der Landung ist kein Sprung
 COMPARE_MIN, COMPARE_MAX, COMPARE_STEP = 0.28, 0.8, 5   # Sprungvergleich (JumpGame)
@@ -145,7 +148,7 @@ def analyse(path):
         z = sorted(r[3] for r in rows["grav"])
         print(f"  Neigung (Schwerkraft z) 5–95 %: {z[len(z) // 20]:.2f} … {z[len(z) * 19 // 20]:.2f} m/s²")
     if ex == "Rückenheber" and grav:
-        fly(grav)
+        fly(grav, rows.get("gyro", []), rows.get("grot", []))
     if ex in STEER and grav:
         dead, full = STEER[ex]
         side = [-g[1] for g in grav]
@@ -172,11 +175,12 @@ def compare(flights):
     return out
 
 
-def fly(grav):
+def fly(grav, gyro, grot):
     """Steuerung des Flugspiels wie FlyControl.onGravity."""
     side, flat, neutral, start, first = 0, True, None, None, None
     steady = waiting = lo = hi = 0.0
-    held = fast = slow = left = right = 0.0
+    held = fast = slow = left = right = poor = steepest = 0.0
+    holding = []                          # (Zeit, Handy gehalten?)
     prev = grav[0][0]
     for t, x, y, z in grav:
         dt = min(0.2, max(0.0, t - prev))
@@ -204,6 +208,7 @@ def fly(grav):
                 if neutral is not None:
                     neutral = max(-NEUTRAL_MAX, min(NEUTRAL_MAX, neutral))
                     start, first = t, neutral
+        holding.append((t, neutral is not None and not flat))
         if neutral is None or flat:
             continue
         held += dt
@@ -214,12 +219,78 @@ def fly(grav):
         slow += dt * (d < -LEAN_DEAD)
         left += dt * (wheel < -0.9)
         right += dt * (wheel > 0.9)
+        poor += dt * (d > max(LEAN_FULL, LEAN_POOR - neutral) or d < min(-LEAN_FULL, -LEAN_POOR - neutral))
+        steepest = max(steepest, abs(math.degrees(math.atan2(y * side, x * side))))
     if start is None:
         print("  Flugspiel: Haltung nie erkannt")
         return
     print(f"  Flugspiel: Haltung {first:.0f}° nach {start:.1f} s, gehalten {held:.0f} s, "
           f"voll links {left:.1f} s, voll rechts {right:.1f} s, "
           f"schneller {fast:.1f} s, langsamer {slow:.1f} s")
+    shake = tremor(gyro, holding)
+    print(f"  Anzeigen: größter Lenkwinkel {steepest:.0f}°, zu weit gekippt {poor:.1f} s, Zittern "
+          + (f"±{shake:.1f}°" if shake is not None else "zu kurz gehalten"))
+
+    side = aim(grot, holding)
+    if side:
+        print(f"  Querstellen: Nase links bis {-min(a for _, _, a in side):.0f}°, rechts bis "
+              f"{max(a for _, _, a in side):.0f}°, über {AIM_MIN:.0f}°: links "
+              f"{sum(d for _, d, a in side if a < -AIM_MIN):.1f} s, rechts "
+              f"{sum(d for _, d, a in side if a > AIM_MIN):.1f} s")
+
+
+def aim(grot, holding):
+    """Querstellen (Richtung wie FlyControl.onRotation) in Grad, - = Nase links, + = rechts.
+
+    Die App misst ab der Richtung kurz vor dem Ballon. Ballons stehen nicht in der
+    Aufnahme, darum zählt hier die Abweichung vom gleitenden Median über 30 s.
+    """
+    def turn(d):
+        return (d + 180) % 360 - 180
+
+    out, prev, i, on, base = [], None, 0, False, None
+    for t, x, y, z, w in grot:
+        dt = 0.0 if prev is None else min(0.2, max(0.0, t - prev))
+        prev = t
+        while i < len(holding) and holding[i][0] <= t:
+            on = holding[i][1]
+            i += 1
+        if on:
+            d = -math.degrees(math.atan2(2 * (y * z - w * x), 2 * (x * z + w * y)))
+            base = d if base is None else base
+            out.append((t, dt, turn(d - base)))
+    result, median, at = [], 0.0, None
+    for t, dt, a in out:
+        if at is None or t - at > 1:          # einmal pro Sekunde reicht
+            near = sorted(b for u, _, b in out[::10] if abs(u - t) < 15)
+            median, at = (near[len(near) // 2] if near else a), t
+        result.append((t, dt, a - median))
+    return result
+
+
+def tremor(gyro, holding):
+    """Zittern in Grad wie Tremor.onGyro/degrees: Median der Sekundenwerte."""
+    slow, wob, secs = [0.0] * 3, [0.0] * 3, []
+    total = elapsed = 0.0
+    prev, i, on = None, 0, False
+    for t, *v in gyro:
+        dt = 0.01 if prev is None else min(0.2, max(0.001, t - prev))
+        prev = t
+        while i < len(holding) and holding[i][0] <= t:
+            on = holding[i][1]
+            i += 1
+        for k in range(3):
+            slow[k] += (v[k] - slow[k]) * dt / (TREMOR_TAU + dt)
+            wob[k] = (wob[k] + (v[k] - slow[k]) * dt) * TREMOR_TAU / (TREMOR_TAU + dt)
+        if not on:
+            total = elapsed = 0.0
+            continue
+        total += sum(x * x for x in wob) * dt
+        elapsed += dt
+        if elapsed >= 1:
+            secs.append(math.degrees(math.sqrt(total / elapsed)))
+            total = elapsed = 0.0
+    return sorted(secs)[len(secs) // 2] if len(secs) >= TREMOR_MIN_S else None
 
 
 def grav_at(grav, t, i):

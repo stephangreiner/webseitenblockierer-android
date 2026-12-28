@@ -31,6 +31,7 @@ LEAN_DEAD, LEAN_FULL = 6.0, 18.0
 CALIB_S, CALIB_RANGE, CALIB_MAX_S = 1.0, 4.0, 8.0
 FOLLOW_TAU, NEUTRAL_MAX, FLAT, UPRIGHT = 15.0, 35.0, 60.0, 50.0
 LEAN_POOR = 35.0                      # Randbereich der Wasserwaage
+AIM_MIN = 15.0                        # Querstellen: ab hier trifft man den ersten Ballon (FlyGame)
 TREMOR_TAU, TREMOR_MIN_S = 0.08, 10   # Tremor: Zittern in Grad
 JUMP_SMOOTH_TAU, JUMP_FREE_FALL, JUMP_LANDED, JUMP_MIN_FLIGHT = 0.04, 1.0, 6.0, 0.12
 JUMP_PAUSE = 0.5                      # Nachfedern nach der Landung ist kein Sprung
@@ -147,7 +148,7 @@ def analyse(path):
         z = sorted(r[3] for r in rows["grav"])
         print(f"  Neigung (Schwerkraft z) 5–95 %: {z[len(z) // 20]:.2f} … {z[len(z) * 19 // 20]:.2f} m/s²")
     if ex == "Rückenheber" and grav:
-        fly(grav, rows.get("gyro", []))
+        fly(grav, rows.get("gyro", []), rows.get("grot", []))
     if ex in STEER and grav:
         dead, full = STEER[ex]
         side = [-g[1] for g in grav]
@@ -174,7 +175,7 @@ def compare(flights):
     return out
 
 
-def fly(grav, gyro):
+def fly(grav, gyro, grot):
     """Steuerung des Flugspiels wie FlyControl.onGravity."""
     side, flat, neutral, start, first = 0, True, None, None, None
     steady = waiting = lo = hi = 0.0
@@ -229,6 +230,42 @@ def fly(grav, gyro):
     shake = tremor(gyro, holding)
     print(f"  Anzeigen: größter Lenkwinkel {steepest:.0f}°, zu weit gekippt {poor:.1f} s, Zittern "
           + (f"±{shake:.1f}°" if shake is not None else "zu kurz gehalten"))
+
+    side = aim(grot, holding)
+    if side:
+        print(f"  Querstellen: Nase links bis {-min(a for _, _, a in side):.0f}°, rechts bis "
+              f"{max(a for _, _, a in side):.0f}°, über {AIM_MIN:.0f}°: links "
+              f"{sum(d for _, d, a in side if a < -AIM_MIN):.1f} s, rechts "
+              f"{sum(d for _, d, a in side if a > AIM_MIN):.1f} s")
+
+
+def aim(grot, holding):
+    """Querstellen (Richtung wie FlyControl.onRotation) in Grad, - = Nase links, + = rechts.
+
+    Die App misst ab der Richtung kurz vor dem Ballon. Ballons stehen nicht in der
+    Aufnahme, darum zählt hier die Abweichung vom gleitenden Median über 30 s.
+    """
+    def turn(d):
+        return (d + 180) % 360 - 180
+
+    out, prev, i, on, base = [], None, 0, False, None
+    for t, x, y, z, w in grot:
+        dt = 0.0 if prev is None else min(0.2, max(0.0, t - prev))
+        prev = t
+        while i < len(holding) and holding[i][0] <= t:
+            on = holding[i][1]
+            i += 1
+        if on:
+            d = -math.degrees(math.atan2(2 * (y * z - w * x), 2 * (x * z + w * y)))
+            base = d if base is None else base
+            out.append((t, dt, turn(d - base)))
+    result, median, at = [], 0.0, None
+    for t, dt, a in out:
+        if at is None or t - at > 1:          # einmal pro Sekunde reicht
+            near = sorted(b for u, _, b in out[::10] if abs(u - t) < 15)
+            median, at = (near[len(near) // 2] if near else a), t
+        result.append((t, dt, a - median))
+    return result
 
 
 def tremor(gyro, holding):

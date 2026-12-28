@@ -73,6 +73,8 @@
     <string name="game_fly_wait">Handy aufrecht vor dich halten…</string>
     <string name="game_hold_left">Links halten</string>
     <string name="game_hold_right">Rechts halten</string>
+    <string name="game_aim_left">Nase nach links</string>
+    <string name="game_aim_right">Nase nach rechts</string>
     <string name="game_speed_label">Tempo</string>
     <string name="game_speed">×%1$.1f</string>
     <string name="game_angle_label">Winkel</string>

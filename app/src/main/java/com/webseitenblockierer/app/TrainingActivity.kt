@@ -882,7 +882,10 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             gameHolder.removeAllViews()
             gameHolder.addView(g, matchParent())
             game = g
-            if (g is FlyGame) g.bestAngle = prefs.getFloat(KEY_BEST_ANGLE, 0f)
+            if (g is FlyGame) {
+                g.bestAngle = prefs.getFloat(KEY_BEST_ANGLE, 0f)
+                g.aiming = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR) != null
+            }
             g.start(prefs.getInt(recordKey(), 0))
         }
         if (logging) logger.start(exercise, sensorManager)
@@ -1038,6 +1041,12 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
                 sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
             }
         }
+        // Curve flight: turning the phone sideways aims at the balloons.
+        if (holdMode && !logging) {
+            sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)?.let {
+                sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+            }
+        }
         // Proximity: push-up photos are taken in the top position (face far).
         if (exercise == Exercise.LIEGESTUETZE && !logging) {
             sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY)?.let {
@@ -1070,6 +1079,16 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         }
         if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
             onGyro(event)
+            return
+        }
+        if (event.sensor.type == Sensor.TYPE_GAME_ROTATION_VECTOR) {
+            val v = event.values
+            if (holdMode && v.size >= 4) {
+                val flight = game as? FlyGame
+                fly.aiming = flight?.balloonShown == true
+                fly.onRotation(v[0], v[1], v[2], v[3], event.timestamp)
+                flight?.setAim(fly.aim)
+            }
             return
         }
         if (event.sensor.type == Sensor.TYPE_PROXIMITY) {

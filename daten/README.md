@@ -63,6 +63,7 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `2026-12-26_10-48-54_rueckenheber.csv` | Rückenheber (Spiel 2.0, Lenkrad) | 101 s | 1 | keine, nur gehalten | Handy aufrecht. Haltung erst ab ~8 s ruhig, vorher stärker gekippt. |
 | `2026-12-26_11-08-46_rueckenheber.csv` | Rückenheber (Spiel 2.0, Lenkrad) | 76 s | 6 | keine, nur gehalten | Ab ~14 s Handy absichtlich flach nach vorn gestreckt (zum Ausprobieren, kommt nicht mehr vor). |
 | `2026-12-28_11-10-44_rueckenheber.csv` | Rückenheber (Kurvenflug 2.1.0) | 93 s | 0 | keine, nur gehalten | Nutzer: Lenken sehr intuitiv, anstrengend, steilere Kurven gingen noch länger. Wirksam nur mit steifem Oberkörper und steifen Armen. |
+| `2026-12-28_18-25-23_rueckenheber.csv` | Rückenheber (Kurvenflug), Querstellen getestet | 59 s | 0 | keine, nur gehalten | Normal begonnen, in der Mitte (24–44 s) das Handy zwischen den Handflächen abwechselnd nach rechts und links quergestellt. |
 
 ## Erkenntnisse
 
@@ -189,3 +190,11 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
   Fall, der größte Lenkwinkel war 38°. Zittern = schneller Anteil (über ~2 Hz)
   der Gyroskop-Drehung in Grad, Median der Sekundenwerte; gehaltene Runden
   liegen bei 0,3–0,7°, Runden mit echten Wiederholungen bei 1°.
+- **Zielen durch Querstellen (2.3.0):** Drehung um die Senkrechte aus `grot`
+  (ohne Kompass; `rot` lief anfangs weg), gegen den Uhrzeigersinn = Nase links
+  (mit dem Gyroskop abgeglichen). In 18-25 (28.12.) je Seite 26–40° gehalten,
+  danach wieder 0 ± 3°, Lenkwinkel dabei höchstens 3°. Beim reinen Lenken dreht
+  sich das Handy bis etwa 14° mit, darum treffen Ballons erst ab 15° (Mitte
+  24–30°, ±9°) und kommen nur auf Geraden. „Geradeaus" wandert mit (τ = 2 s),
+  solange kein Ballon da ist, denn die erste Richtung kann weit daneben liegen
+  (10-48: rund 100°).

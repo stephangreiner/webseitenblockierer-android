@@ -19,6 +19,8 @@ import kotlin.math.sqrt
  *  - [lean], [edgeFront], [edgeBack]: the same lean in degrees for the level on
  *    the screen, and where it gets too far. [angle]: the turn of the wheel in
  *    degrees. Both are only shown, they change nothing.
+ *  - [aim]: turning the phone sideways, one edge closer to the face, like the
+ *    rudder of an aircraft; relative to the direction at the start.
  *  - [holding]: calibrated and not laid down flat. [heldSeconds] adds up this time.
  *
  * No Android classes here, so recordings can be played through it.
@@ -50,6 +52,12 @@ class FlyControl {
         private const val FOLLOW_TAU = 15f
         /** A neutral posture beyond this would push "forward" out of sight. */
         private const val NEUTRAL_MAX = 35f
+        /**
+         * s, the direction "straight ahead" follows the phone while no balloon is
+         * there to aim at ([aiming]). In one recording the first direction was 100°
+         * off the later one; steering also turns the phone up to ~14° sideways.
+         */
+        private const val AHEAD_TAU = 2f
         // Laid down flat (degrees from upright); picked up again below UPRIGHT.
         private const val FLAT = 60f
         private const val UPRIGHT = 50f
@@ -67,6 +75,14 @@ class FlyControl {
     /** Turn in the screen plane in degrees, - = left, + = right; 0 while flat. */
     var angle = 0f
         private set
+    /** Degrees sideways from straight ahead, - = nose left, + = nose right; 0 while not [holding]. */
+    var aim = 0f
+        private set
+    /** Something to aim at is on show: "straight ahead" stays where it is. */
+    var aiming = false
+    private var ahead = Float.NaN
+    private var lastRotationNanos = 0L
+
     /**
      * Leaning beyond these (relative like [lean]) is too far: steering gets poor
      * ([LEAN_POOR]). Never before full speed, which is allowed.
@@ -126,6 +142,35 @@ class FlyControl {
         lean = d
         speed = if (abs(d) <= LEAN_DEAD) 0f
         else sign(d) * ((abs(d) - LEAN_DEAD) / (LEAN_FULL - LEAN_DEAD)).coerceAtMost(1f)
+    }
+
+    /**
+     * Game rotation vector (quaternion). It has no compass: that one drifted away
+     * in the first seconds of a recording, this one came back to 0 ± 2°.
+     */
+    fun onRotation(x: Float, y: Float, z: Float, w: Float, nanos: Long) {
+        val dt = if (lastRotationNanos == 0L) 0f
+        else ((nanos - lastRotationNanos) / 1e9f).coerceIn(0f, 0.2f)
+        lastRotationNanos = nanos
+        if (!holding) {
+            ahead = Float.NaN
+            aim = 0f
+            return
+        }
+        // Where the back of the screen points, seen from above; clockwise = right.
+        val direction = -Math.toDegrees(atan2(2 * (y * z - w * x), 2 * (x * z + w * y)).toDouble()).toFloat()
+        if (ahead.isNaN()) ahead = direction
+        val d = turn(direction - ahead)
+        if (!aiming) ahead = turn(ahead + d * (dt / (AHEAD_TAU + dt)))
+        aim = turn(direction - ahead)
+    }
+
+    /** Into -180 .. 180. */
+    private fun turn(degrees: Float): Float {
+        var d = degrees % 360f
+        if (d > 180f) d -= 360f
+        if (d < -180f) d += 360f
+        return d
     }
 
     private fun calibrate(tilt: Float, dt: Float) {

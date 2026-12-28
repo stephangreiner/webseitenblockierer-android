@@ -78,7 +78,11 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
     weit gekippt, dass das Lenken ungenau wird), **rechts** den Lenkwinkel in
     Grad mit Bestmarke (1 s in einer Kurve gehalten, bleibt gespeichert) und
     die Haltezeit der Kurve. Nach der Runde stehen auf dem Startbildschirm
-    Haltezeit, steilster Winkel und wie stark das Handy zitterte. Statt Wiederholungen zählt die
+    Haltezeit, steilster Winkel und wie stark das Handy zitterte.
+    **Zielen:** Nach jedem Kurvenpaar kommt eine Gerade mit zwei Ballons, einer
+    links und einer rechts. Handy querstellen (eine Seite näher zum Gesicht)
+    dreht die Nase des Seglers genauso mit; das Fadenkreuz kurz auf dem Ballon
+    halten sammelt ihn ein (+5). Ein verpasster Ballon kostet nichts. Statt Wiederholungen zählt die
     **Haltezeit**; jede gehaltene Sekunde bringt eine Sekunde Guthaben und
     zählt in der Statistik wie eine Wiederholung. Flach hingelegt pausiert das
     Spiel. Ob der Oberkörper wirklich oben ist, kann das Handy nicht messen.

@@ -122,6 +122,15 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
   ein Hinweis. Beim Tor macht die Frontkamera ein Foto im weitesten Winkel, den
   sie anbietet, auch wenn das Tor verfehlt wird. Die Fotos bleiben in der App,
   Teilen und Löschen gelten für alle Trainingsfotos gemeinsam.
+- **Armhaltung beim Rückenheber** (Versuch, Dropdown „Armhaltung", nur in der
+  Ansicht „Spiel"): Die Frontkamera misst laufend, wie groß das Gesicht ist
+  (Augenabstand), und vergleicht mit dem Anfang der Runde, also mit
+  **gestreckten Armen beginnen** („Haltung neu einstellen" misst neu). Oben
+  rechts steht „Arme gestreckt" (grün), „Zu nah" (orange) oder „Kamera
+  verdeckt?" (rot, 1,5 s lang kein Gesicht gefunden), links zeigt ein Balken den
+  Abstand in Prozent vom Start. Am Spiel ändert das nichts. Ausgewertet wird
+  nur auf dem Handy (ML Kit, Modell in der App), kein Bild wird dafür
+  gespeichert; die App hat weiterhin keine Internet-Berechtigung.
 - Statistik pro Tag und Monat.
 - **Aufzeichnung** (Dropdown auf dem Startbildschirm: Aus / An / Teilen… /
   Löschen…): speichert pro Trainingsrunde alle Sensordaten als CSV und teilt sie

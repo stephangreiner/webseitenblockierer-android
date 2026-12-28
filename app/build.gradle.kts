@@ -19,8 +19,8 @@ android {
         applicationId = "com.webseitenblockierer.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
-        versionName = "2.3.0"
+        versionCode = 17
+        versionName = "2.4.0"
     }
 
     signingConfigs {
@@ -73,4 +73,6 @@ dependencies {
     // Training photos with the front camera.
     implementation("androidx.camera:camera-camera2:1.3.4")
     implementation("androidx.camera:camera-lifecycle:1.3.4")
+    // Face size in the front camera (stretched arms); the model is part of the app.
+    implementation("com.google.mlkit:face-detection:16.1.7")
 }

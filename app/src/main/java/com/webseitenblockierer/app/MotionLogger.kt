@@ -122,6 +122,7 @@ class MotionLogger(private val context: Context) {
         w.write("#  drehung: Drehung um die Senkrechte in Grad (+ = gegen den Uhrzeigersinn)   foto: Foto (Nummer der Liegestuetze bzw. des Tors)\n")
         w.write("#  haltung: Rueckenheber-Spiel, gemessene Ausgangshaltung in Grad (0 = aufrecht, + = nach vorn gekippt)\n")
         w.write("#  zittern: Rueckenheber-Spiel, Zittern der ganzen Runde in Grad (am Ende)\n")
+        w.write("#  arme: Rueckenheber-Spiel, Gesicht in der Frontkamera: Augenabstand in Bildpunkten (0 = kein Gesicht),Kopf seitlich gedreht und geneigt in Grad,Bildhelligkeit 0-255,angezeigter Abstand in % vom Start (0 = noch keiner)\n")
         writer = w
     }
 

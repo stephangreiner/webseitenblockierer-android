@@ -89,6 +89,16 @@
     <string name="game_curve_bonus">Kurve gehalten! +%1$d</string>
     <string name="game_photo_soon">Foto-Tor · %1$d · Lächeln!</string>
     <string name="game_photo_saved">Foto %1$d gespeichert</string>
+    <string name="game_arms_label">Arme</string>
+    <string name="game_arms">%1$d %%</string>
+    <string name="game_arms_measuring">Armhaltung messen…</string>
+    <string name="game_arms_stretched">Arme gestreckt</string>
+    <string name="game_arms_close">Zu nah</string>
+    <string name="game_arms_hidden">Kamera verdeckt?</string>
+    <string name="arms_label">Armhaltung</string>
+    <string name="arms_off">Aus</string>
+    <string name="arms_on">Mit Frontkamera anzeigen</string>
+    <string name="arms_denied">Ohne Kamera-Erlaubnis keine Armhaltung.</string>
     <string name="hold_time">Gehalten %1$d:%2$02d</string>
     <string name="rh_calibrate">Haltung neu einstellen</string>
     <string name="photos_label">Fotos</string>

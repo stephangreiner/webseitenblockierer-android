@@ -29,6 +29,7 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `rot`, `grot` | Rotationsvektor x,y,z,w |
 | `ori` | Azimut, Neigung vorn/hinten, seitlich (Grad) |
 | `rep` | von der App gezählte Wiederholung |
+| `foto` | Foto, Nummer der Liegestütze bzw. des Tors (Kurvenflug) |
 | `rh` | Rückenheber: geglättet, Ruhelage, Schwelle unten, oben |
 
 ## Aufnahmen (Google Pixel 10a, Android 17)
@@ -60,6 +61,7 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `2026-12-26_17-06-53_kniebeugen.csv` | Kniebeugen (Spiel), zwischendurch tiefes Wippen unten | 71 s | 74 | – | 6 Sprünge. Nutzer: gutes Training, Wippen hilft für hohe Sprünge. |
 | `2026-12-26_10-48-54_rueckenheber.csv` | Rückenheber (Spiel 2.0, Lenkrad) | 101 s | 1 | keine, nur gehalten | Handy aufrecht. Haltung erst ab ~8 s ruhig, vorher stärker gekippt. |
 | `2026-12-26_11-08-46_rueckenheber.csv` | Rückenheber (Spiel 2.0, Lenkrad) | 76 s | 6 | keine, nur gehalten | Ab ~14 s Handy absichtlich flach nach vorn gestreckt (zum Ausprobieren, kommt nicht mehr vor). |
+| `2026-12-28_11-10-44_rueckenheber.csv` | Rückenheber (Kurvenflug 2.1.0) | 93 s | 0 | keine, nur gehalten | Nutzer: Lenken sehr intuitiv, anstrengend, steilere Kurven gingen noch länger. Wirksam nur mit steifem Oberkörper und steifen Armen. |
 
 ## Erkenntnisse
 

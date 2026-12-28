@@ -13,12 +13,15 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 /**
- * Push-up photos: at every 10th push-up the front camera takes a picture in the
- * top position. The pictures stay in the app and can be shared from the start
- * screen ("Fotos" dropdown). No preview is shown; the camera is only bound
- * while a push-up session with photos runs.
+ * Training photos with the front camera: at every 10th push-up in the top
+ * position, and at the photo rings of the back-extension game ([FlyGame]). The
+ * pictures stay in the app and can be shared from the start screen ("Fotos"
+ * dropdown). No preview is shown; the camera is only bound while a session with
+ * photos runs.
+ *
+ * [widest]: use the smallest zoom the camera offers, so that face and arms fit in.
  */
-class PushupPhotos(private val activity: AppCompatActivity) {
+class TrainingPhotos(private val activity: AppCompatActivity, private val widest: Boolean = false) {
 
     companion object {
         private const val DIR = "fotos"
@@ -54,7 +57,8 @@ class PushupPhotos(private val activity: AppCompatActivity) {
     private var capture: ImageCapture? = null
     private var closed = false
 
-    fun open() {
+    /** Start the camera; [onReady] is called once pictures can be taken. */
+    fun open(onReady: () -> Unit = {}) {
         val future = try {
             ProcessCameraProvider.getInstance(activity)
         } catch (_: Exception) {
@@ -69,24 +73,35 @@ class PushupPhotos(private val activity: AppCompatActivity) {
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                     .build()
                 p.unbindAll()
-                p.bindToLifecycle(activity, CameraSelector.DEFAULT_FRONT_CAMERA, ic)
+                val camera = p.bindToLifecycle(activity, CameraSelector.DEFAULT_FRONT_CAMERA, ic)
+                if (widest) {
+                    camera.cameraInfo.zoomState.value?.let {
+                        camera.cameraControl.setZoomRatio(it.minZoomRatio)
+                    }
+                }
                 provider = p
                 capture = ic
+                onReady()
             } catch (_: Exception) {
                 capture = null
             }
         }, ContextCompat.getMainExecutor(activity))
     }
 
-    /** Take a picture now and store it as [name].jpg. */
-    fun take(name: String) {
+    /** Take a picture now and store it as [name].jpg; [onSaved] follows only on success. */
+    fun take(name: String, onSaved: () -> Unit = {}) {
         val ic = capture ?: return
+        // The screen may have turned to landscape since the camera was started.
+        activity.window.decorView.display?.let { ic.targetRotation = it.rotation }
         val file = File(dir(activity).apply { mkdirs() }, "$name.jpg")
         ic.takePicture(
             ImageCapture.OutputFileOptions.Builder(file).build(),
             ContextCompat.getMainExecutor(activity),
             object : ImageCapture.OnImageSavedCallback {
-                override fun onImageSaved(output: ImageCapture.OutputFileResults) {}
+                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                    if (!closed) onSaved()
+                }
+
                 override fun onError(exception: ImageCaptureException) {
                     file.delete()
                 }

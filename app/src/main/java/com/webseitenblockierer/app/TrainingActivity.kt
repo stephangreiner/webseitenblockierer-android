@@ -111,6 +111,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         /** Records of the curve flight; the older height game had other points. */
         private const val KEY_RECORD_FLY = "spielrekord_RH_kurvenflug"
         private const val KEY_PHOTOS = "liegestuetz_fotos"
+        private const val KEY_PHOTOS_FLY = "rueckenheber_fotos"
         private const val REQUEST_CAMERA = 2
     }
 
@@ -168,10 +169,9 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private var pocketArmed = true
     private var stillSince = 0L
     private val repTimes = ArrayDeque<Long>()
-    // Push-ups: proximity (face near the screen) and photos
+    // Push-ups: proximity (face near the screen); photos there and in the curve flight
     private var proximityNear = false
-    private var photos: PushupPhotos? = null
-    private var photosOn = false
+    private var photos: TrainingPhotos? = null
     private var sessionStamp = ""
 
     // Setup views
@@ -235,7 +235,6 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         piece = prefs.getString(KEY_PIECE, NO_PIECE) ?: NO_PIECE
         rhSmall = prefs.getBoolean(KEY_RH_SMALL, false)
         rhCurve = prefs.getBoolean(KEY_RH_CURVE, false)
-        photosOn = prefs.getBoolean(KEY_PHOTOS, false) && hasCamera()
 
         setupRoot = buildSetupView()
         activeRoot = buildActiveView()
@@ -384,6 +383,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             viewMode = pos
             prefs.edit().putInt(KEY_VIEW, viewMode).apply()
             renderManageButtons()
+            renderExercise()
         })
         manageImagesButton = manageButton(getString(R.string.images_manage)) {
             startActivity(Intent(this, ImagesActivity::class.java))
@@ -430,7 +430,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             setPadding(0, dp(20), 0, dp(6))
         })
 
-        // Push-up photos: off / every 10th / share… / delete… (push-ups only).
+        // Photos: off / every 10th / share… / delete… (push-ups and curve flight only).
         photosSpinner = Spinner(this)
         photosRow = labeledRow(getString(R.string.photos_label), photosSpinner)
         column.addView(photosRow)
@@ -549,7 +549,6 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         renderExercise()
         renderPieces()
         renderLogging()
-        renderPhotos()
         refreshCredit()
     }
 
@@ -606,10 +605,20 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private fun cameraAllowed() =
         checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
+    /** Push-ups and the back-extension game each have their own photo switch. */
+    private val photosKey: String
+        get() = if (exercise == Exercise.RUECKENHEBER) KEY_PHOTOS_FLY else KEY_PHOTOS
+
+    private val photosOn: Boolean
+        get() = prefs.getBoolean(photosKey, false) && hasCamera()
+
     private fun renderPhotos() {
-        val files = PushupPhotos.files(this).size
+        photosRow.visibility =
+            if (exercise == Exercise.LIEGESTUETZE || holdMode) View.VISIBLE else View.GONE
+        val files = TrainingPhotos.files(this).size
         val entries = listOf(
-            getString(R.string.photos_off), getString(R.string.photos_on),
+            getString(R.string.photos_off),
+            getString(if (exercise == Exercise.RUECKENHEBER) R.string.photos_on_fly else R.string.photos_on),
             getString(R.string.photos_share_entry, files), getString(R.string.photos_delete_entry)
         )
         val current = if (photosOn) 1 else 0
@@ -634,7 +643,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
                     2 -> {
                         photosSpinner.setSelection(current, false)
                         val shared = try {
-                            PushupPhotos.share(this@TrainingActivity)
+                            TrainingPhotos.share(this@TrainingActivity)
                         } catch (_: Exception) {
                             false
                         }
@@ -647,7 +656,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
                         androidx.appcompat.app.AlertDialog.Builder(this@TrainingActivity)
                             .setMessage(R.string.photos_delete_confirm)
                             .setPositiveButton(R.string.delete) { _, _ ->
-                                PushupPhotos.deleteAll(this@TrainingActivity)
+                                TrainingPhotos.deleteAll(this@TrainingActivity)
                                 renderPhotos()
                             }
                             .setNegativeButton(R.string.cancel, null)
@@ -661,8 +670,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun setPhotos(on: Boolean) {
-        photosOn = on
-        prefs.edit().putBoolean(KEY_PHOTOS, on).apply()
+        prefs.edit().putBoolean(photosKey, on).apply()
         renderPhotos()
     }
 
@@ -677,7 +685,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun renderExercise() {
-        photosRow.visibility = if (exercise == Exercise.LIEGESTUETZE) View.VISIBLE else View.GONE
+        renderPhotos()
         startIcon.setImageResource(exercise.iconRes)
         startLabel.text = getString(R.string.start_button, exercise.label)
         startButton.background = Ui.rounded(exercise.color, dp(24).toFloat())
@@ -862,8 +870,10 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             screenOffInPocket(true)
         }
         if (exercise == Exercise.LIEGESTUETZE && photosOn && cameraAllowed()) {
-            photos = PushupPhotos(this).also { it.open() }
+            photos = TrainingPhotos(this).also { it.open() }
         }
+        val flight = game as? FlyGame
+        if (flight != null && photosOn && cameraAllowed()) openFlightPhotos(flight)
 
         setupRoot.visibility = View.GONE
         activeRoot.visibility = View.VISIBLE
@@ -1211,6 +1221,18 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         }
         p.take("${sessionStamp}_liegestuetz_$number")
         logger.event("foto", number.toFloat())
+    }
+
+    /** Curve flight: once the camera is ready, the photo rings appear on the course. */
+    private fun openFlightPhotos(flight: FlyGame) {
+        val p = TrainingPhotos(this, widest = true)
+        photos = p
+        p.open {
+            flight.enablePhotos { ring ->
+                p.take("${sessionStamp}_rueckenheber_$ring") { flight.onPhotoSaved() }
+                logger.event("foto", ring.toFloat())
+            }
+        }
     }
 
     private fun notificationText() = getString(R.string.training_notification_text, count)

@@ -107,6 +107,11 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
   Liegestütz ein Foto mit der Frontkamera in der oberen Position (der
   Annäherungssensor prüft, dass das Gesicht weit weg ist). Teilen und Löschen
   im selben Dropdown.
+- **Foto-Tore beim Rückenheber** (Dropdown „Fotos", nur in der Ansicht „Spiel"):
+  Jedes 10. Tor ist rosa und trägt ein Kamerazeichen, 3 Sekunden vorher erscheint
+  ein Hinweis. Beim Tor macht die Frontkamera ein Foto im weitesten Winkel, den
+  sie anbietet, auch wenn das Tor verfehlt wird. Die Fotos bleiben in der App,
+  Teilen und Löschen gelten für alle Trainingsfotos gemeinsam.
 - Statistik pro Tag und Monat.
 - **Aufzeichnung** (Dropdown auf dem Startbildschirm: Aus / An / Teilen… /
   Löschen…): speichert pro Trainingsrunde alle Sensordaten als CSV und teilt sie

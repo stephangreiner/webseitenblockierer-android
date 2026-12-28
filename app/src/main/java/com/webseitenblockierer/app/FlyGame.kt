@@ -25,7 +25,8 @@ import kotlin.random.Random
  * they go up to full lock and get longer, and the rings get smaller.
  *
  * Through a ring: points, a streak raises them (up to ×5). A whole curve without
- * a miss: bonus. Missing a ring ends the streak, nothing more. Leaning a little
+ * a miss: bonus. Missing a ring ends the streak, nothing more. With photos on
+ * ([enablePhotos]) every 10th ring is a marked photo ring. Leaning a little
  * forward or back changes the speed ([setSteer]). The course waits until the
  * posture is calibrated and while the phone lies flat ([setReady]).
  *
@@ -39,7 +40,10 @@ class FlyGame(context: Context) : GameView(context) {
         var rings = 0
     }
 
-    private class Ring(val at: Float, val x: Float, val radius: Float, val piece: Piece) {
+    /** [number] counts from 1; every [PHOTO_EVERY]th ring can be a photo ring. */
+    private class Ring(
+        val at: Float, val x: Float, val radius: Float, val piece: Piece, val number: Int
+    ) {
         var done = false
         var hit = false
     }
@@ -59,6 +63,8 @@ class FlyGame(context: Context) : GameView(context) {
         private const val WHEEL_EASE = 0.10f   // s
         private const val HINT_BEND = 0.35f
         private const val CURVE_BONUS = 5
+        private const val PHOTO_EVERY = 10
+        private const val PHOTO_HINT = 3f      // s before the photo ring
 
         // Camera
         private const val BANK = 34f           // degrees at full lock, like the phone itself
@@ -80,6 +86,8 @@ class FlyGame(context: Context) : GameView(context) {
         private val RING_NEXT = Color.rgb(255, 245, 190)
         private val RING_GOOD = Color.rgb(130, 240, 150)
         private val RING_BAD = Color.rgb(225, 95, 85)
+        private val RING_PHOTO = Color.rgb(255, 120, 215)
+        private val RING_PHOTO_NEXT = Color.rgb(255, 175, 235)
     }
 
     private var ready = false
@@ -92,6 +100,11 @@ class FlyGame(context: Context) : GameView(context) {
     private var streak = 0
     private var missUntil = 0f
     private var bonusUntil = 0f
+    private var ringCount = 0
+    /** Takes a photo at a photo ring; null = no photo rings. */
+    private var takePhoto: ((Int) -> Unit)? = null
+    private var photosSaved = 0
+    private var photoShownUntil = 0f
 
     private val pieces = ArrayList<Piece>()
     private val rings = ArrayList<Ring>()
@@ -125,6 +138,9 @@ class FlyGame(context: Context) : GameView(context) {
         streak = 0
         missUntil = 0f
         bonusUntil = 0f
+        ringCount = 0
+        photosSaved = 0
+        photoShownUntil = 0f
         rings.clear()
         pieces.clear()
         pieces.add(Piece(0f, LEAD_IN, 0f))
@@ -141,6 +157,19 @@ class FlyGame(context: Context) : GameView(context) {
     override fun setReady(ready: Boolean) {
         this.ready = ready
     }
+
+    /** The camera is ready: mark the photo rings and call [take] with the ring's number there. */
+    fun enablePhotos(take: (Int) -> Unit) {
+        takePhoto = take
+    }
+
+    /** A picture was stored. */
+    fun onPhotoSaved() {
+        photosSaved++
+        photoShownUntil = time + 1.6f
+    }
+
+    private fun isPhotoRing(r: Ring) = takePhoto != null && r.number % PHOTO_EVERY == 0
 
     // --- Course -------------------------------------------------------------
 
@@ -181,7 +210,7 @@ class FlyGame(context: Context) : GameView(context) {
             // In a curve the ring sits on the course (just hold); on a straight it
             // may be a little to the side from stage 2 on.
             val side = if (bend == 0f && stage >= 2) (Random.nextFloat() - 0.5f) * 0.9f else 0f
-            rings.add(Ring(nextRingAt, side, ringRadius(), piece))
+            rings.add(Ring(nextRingAt, side, ringRadius(), piece, ++ringCount))
             piece.rings++
             nextRingAt += ringSpacing()
         }
@@ -227,6 +256,8 @@ class FlyGame(context: Context) : GameView(context) {
                 missUntil = time + 0.4f
                 soundBad()
             }
+            // Also after a miss: the picture shows the posture.
+            if (isPhotoRing(r)) takePhoto?.invoke(r.number)
         }
         if (dist >= before.end && before.bend != 0f && before.rings > 0 && !before.missed) {
             // The whole curve held.
@@ -357,9 +388,11 @@ class FlyGame(context: Context) : GameView(context) {
         val a = i.toInt().coerceAtMost(curveX.size - 2)
         val course = curveX[a] + (curveX[a + 1] - curveX[a]) * (i - a)
         val scale = FOCAL * h / (ahead + PLANE_Z)
+        val photo = isPhotoRing(r)
         val color = when {
             r.done && r.hit -> RING_GOOD
             r.done -> RING_BAD
+            photo -> if (next) RING_PHOTO_NEXT else RING_PHOTO
             next -> RING_NEXT
             else -> RING
         }
@@ -371,6 +404,22 @@ class FlyGame(context: Context) : GameView(context) {
         line.strokeWidth = maxOf(RING_WIDTH * scale, h * 0.004f)
         canvas.drawCircle(cx + (course + r.x - camX) * scale, horizon + CAMERA_UP * scale,
             r.radius * scale, line)
+        if (photo && !r.done) {
+            drawCameraSign(canvas, cx + (course + r.x - camX) * scale,
+                horizon + (CAMERA_UP - r.radius) * scale, maxOf(0.42f * scale, h * 0.022f), line.alpha)
+        }
+    }
+
+    /** A small camera standing on top of a photo ring; [s] = half its width. */
+    private fun drawCameraSign(canvas: Canvas, x: Float, bottom: Float, s: Float, alpha: Int) {
+        val y = bottom - s * 0.95f
+        fill.color = Color.WHITE
+        fill.alpha = alpha
+        canvas.drawRoundRect(x - s * 0.4f, y - s * 0.95f, x + s * 0.4f, y, s * 0.15f, s * 0.15f, fill)
+        canvas.drawRoundRect(x - s, y - s * 0.7f, x + s, y + s * 0.7f, s * 0.2f, s * 0.2f, fill)
+        fill.color = Color.rgb(150, 40, 115)
+        fill.alpha = alpha
+        canvas.drawCircle(x, y, s * 0.45f, fill)
     }
 
     /** The glider from behind; it leans a little more than the phone. */
@@ -431,6 +480,7 @@ class FlyGame(context: Context) : GameView(context) {
                 canvas.drawText(context.getString(res, seconds), w / 2f, y, text)
             }
         }
+        drawPhotoText(canvas, w, h)
         if (streak >= 2) {
             text.textAlign = Paint.Align.LEFT
             text.textSize = h * 0.045f
@@ -440,5 +490,19 @@ class FlyGame(context: Context) : GameView(context) {
             )
             text.textAlign = Paint.Align.CENTER
         }
+    }
+
+    /** Below the glider: the photo ring is coming, then that the picture was stored. */
+    private fun drawPhotoText(canvas: Canvas, w: Float, h: Float) {
+        val label = if (time < photoShownUntil) {
+            context.getString(R.string.game_photo_saved, photosSaved)
+        } else {
+            val r = rings.firstOrNull { !it.done && isPhotoRing(it) } ?: return
+            val seconds = (r.at - dist) / (SPEED * speedFactor)
+            if (seconds > PHOTO_HINT) return
+            context.getString(R.string.game_photo_soon, ceil(seconds).toInt().coerceAtLeast(1))
+        }
+        text.textSize = h * 0.055f
+        canvas.drawText(label, w / 2f, h * 0.72f, text)
     }
 }

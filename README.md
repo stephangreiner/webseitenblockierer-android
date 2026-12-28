@@ -72,7 +72,13 @@ dort über „Gesperrte Seiten ›" (oder „Training öffnen" im Sperrbildschir
     länger (bis etwa 10 s) und gehen bis zum Vollausschlag. Ganze Kurve ohne
     Fehler: +5. Leicht nach vorn kippen = schneller, nach hinten = langsamer,
     gemessen ab der eigenen Haltung, die sich die App beim Start still merkt
-    („Haltung neu einstellen" misst neu). Statt Wiederholungen zählt die
+    („Haltung neu einstellen" misst neu). In Kurven gleitet der Segler zur Seite;
+    die Ränder zeigen Anzeigen, die nichts am Spiel ändern: **links** eine
+    Wasserwaage fürs Kippen mit dem Tempo (grün = normales Tempo, orange = so
+    weit gekippt, dass das Lenken ungenau wird), **rechts** den Lenkwinkel in
+    Grad mit Bestmarke (1 s in einer Kurve gehalten, bleibt gespeichert) und
+    die Haltezeit der Kurve. Nach der Runde stehen auf dem Startbildschirm
+    Haltezeit, steilster Winkel und wie stark das Handy zitterte. Statt Wiederholungen zählt die
     **Haltezeit**; jede gehaltene Sekunde bringt eine Sekunde Guthaben und
     zählt in der Statistik wie eine Wiederholung. Flach hingelegt pausiert das
     Spiel. Ob der Oberkörper wirklich oben ist, kann das Handy nicht messen.

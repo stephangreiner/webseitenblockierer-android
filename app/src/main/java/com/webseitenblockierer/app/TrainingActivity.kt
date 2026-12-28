@@ -34,6 +34,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Start screen of the app — nur10 inside the blocker: count exercise reps
@@ -110,6 +111,9 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         private const val POCKET_RETRACT_MS = 1500L
         /** Records of the curve flight; the older height game had other points. */
         private const val KEY_RECORD_FLY = "spielrekord_RH_kurvenflug"
+        /** Curve flight: best angle held in degrees, trembling in the last round. */
+        private const val KEY_BEST_ANGLE = "rueckenheber_winkel"
+        private const val KEY_TREMOR = "rueckenheber_zittern"
         private const val KEY_PHOTOS = "liegestuetz_fotos"
         private const val KEY_PHOTOS_FLY = "rueckenheber_fotos"
         private const val REQUEST_CAMERA = 2
@@ -154,6 +158,9 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     // Back-extension game: steering, posture and holding time.
     private var fly = FlyControl()
     private var flyCalibrated = false
+    private var tremor = Tremor()
+    /** Result of the last curve flight, shown on the start screen. */
+    private var roundResult = ""
     private var jumpMag = Float.NaN
     private val gravity = FloatArray(3)
     private var hasGravity = false
@@ -180,6 +187,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var startButton: LinearLayout
     private lateinit var startIcon: ImageView
     private lateinit var startLabel: TextView
+    private lateinit var resultText: TextView
     private lateinit var pieceSpinner: Spinner
     private var pieceKeys: List<String> = emptyList()
     private lateinit var loggingSpinner: Spinner
@@ -353,6 +361,14 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             setOnClickListener { startSession() }
         }
         column.addView(startButton)
+
+        resultText = TextView(this).apply {
+            setTextColor(Ui.TEXT)
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, 0)
+        }
+        column.addView(resultText)
 
         // Slider to switch between the four exercises, as in nur10.
         column.addView(SeekBar(this).apply {
@@ -686,6 +702,9 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
 
     private fun renderExercise() {
         renderPhotos()
+        resultText.text = roundResult
+        resultText.visibility =
+            if (exercise == Exercise.RUECKENHEBER && roundResult.isNotEmpty()) View.VISIBLE else View.GONE
         startIcon.setImageResource(exercise.iconRes)
         startLabel.text = getString(R.string.start_button, exercise.label)
         startButton.background = Ui.rounded(exercise.color, dp(24).toFloat())
@@ -834,6 +853,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         lastRepAt = 0L
         fly = FlyControl()
         flyCalibrated = false
+        tremor = Tremor()
         jumpMag = Float.NaN
         airborneSince = 0L
         lastFlightNanos = 0L
@@ -862,6 +882,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
             gameHolder.removeAllViews()
             gameHolder.addView(g, matchParent())
             game = g
+            if (g is FlyGame) g.bestAngle = prefs.getFloat(KEY_BEST_ANGLE, 0f)
             g.start(prefs.getInt(recordKey(), 0))
         }
         if (logging) logger.start(exercise, sensorManager)
@@ -926,6 +947,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
 
     private fun stopSession() {
         active = false
+        (game as? FlyGame)?.let { finishFlight(it) }
         counter = null
         sensorManager.unregisterListener(this)
         logger.stop()
@@ -946,6 +968,26 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         backgroundImage.setImageDrawable(null)
         music.pause()
         showSetup()
+    }
+
+    /** Curve flight: keep the best angle and sum up the round for the start screen. */
+    private fun finishFlight(flight: FlyGame) {
+        val lines = mutableListOf(getString(R.string.round_held, count / 60, count % 60))
+        val edit = prefs.edit()
+        if (flight.roundAngle > 0f) {
+            lines += getString(R.string.round_angle, flight.roundAngle.roundToInt())
+            edit.putFloat(KEY_BEST_ANGLE, flight.bestAngle)
+        }
+        val now = tremor.degrees()
+        if (!now.isNaN()) {
+            val before = prefs.getFloat(KEY_TREMOR, Float.NaN)
+            lines += if (before.isNaN()) getString(R.string.round_calm, now)
+            else getString(R.string.round_calm_before, now, before)
+            edit.putFloat(KEY_TREMOR, now)
+            logger.event("zittern", now)
+        }
+        edit.apply()
+        roundResult = lines.joinToString("\n")
     }
 
     /** Back-extension switches are only shown for that exercise. */
@@ -987,8 +1029,9 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
                 sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
             }
         }
-        // Gyroscope: pocket detection (pull-ups) and turn jumps (squat game).
-        val needsGyro = exercise == Exercise.KLIMMZUEGE ||
+        // Gyroscope: pocket detection (pull-ups), turn jumps (squat game) and
+        // trembling (curve flight).
+        val needsGyro = exercise == Exercise.KLIMMZUEGE || holdMode ||
             (exercise == Exercise.KNIEBEUGEN && viewMode == VIEW_GAME)
         if (needsGyro && !logging) {
             sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let {
@@ -1109,6 +1152,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         game?.setWheel(fly.wheel)
         game?.setSteer(fly.speed)
         game?.setReady(fly.holding)
+        (game as? FlyGame)?.setPosture(fly.lean, fly.edgeFront, fly.edgeBack, fly.angle)
         val calibrated = !fly.neutral.isNaN()
         if (calibrated && !flyCalibrated) logger.event("haltung", fly.neutral)
         flyCalibrated = calibrated
@@ -1121,6 +1165,7 @@ class TrainingActivity : AppCompatActivity(), SensorEventListener {
         else ((event.timestamp - lastGyroNanos) / 1e9f).coerceIn(0.001f, 0.2f)
         lastGyroNanos = event.timestamp
         if (exercise == Exercise.KLIMMZUEGE) pocketGate(event)
+        if (holdMode) tremor.onGyro(v[0], v[1], v[2], dt, fly.holding)
         if (exercise == Exercise.KNIEBEUGEN && viewMode == VIEW_GAME && hasGravity) detectTurn(v, dt)
     }
 

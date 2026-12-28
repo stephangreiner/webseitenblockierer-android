@@ -30,6 +30,7 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
 | `ori` | Azimut, Neigung vorn/hinten, seitlich (Grad) |
 | `rep` | von der App gezählte Wiederholung |
 | `foto` | Foto, Nummer der Liegestütze bzw. des Tors (Kurvenflug) |
+| `zittern` | Kurvenflug: Zittern der ganzen Runde in Grad, am Ende (ab 2.3.0) |
 | `rh` | Rückenheber: geglättet, Ruhelage, Schwelle unten, oben |
 
 ## Aufnahmen (Google Pixel 10a, Android 17)
@@ -182,3 +183,9 @@ CSV, Kopfzeilen mit `#` (Übung, Gerät, Zählachse, vorhandene Sensoren). Danac
   beim Start reicht nicht: In 10-48 lag die erste Haltung weit neben der
   späteren, das hätte 68 s Bremsen bedeutet. Darum folgt die Mitte langsam nach
   (τ = 15 s). Im Spiel zählt die Haltezeit statt der Wiederholungen.
+- **Anzeigen im Kurvenflug (2.3.0):** Die Lenkung selbst ist unverändert. Orange
+  wird die Wasserwaage ab 35° Kippen gegen die Senkrechte: Dort kommen nur noch
+  82 % der Lenkbewegung an. In 11-10 (28.12.) war das etwa 12 % der Zeit der
+  Fall, der größte Lenkwinkel war 38°. Zittern = schneller Anteil (über ~2 Hz)
+  der Gyroskop-Drehung in Grad, Median der Sekundenwerte; gehaltene Runden
+  liegen bei 0,3–0,7°, Runden mit echten Wiederholungen bei 1°.
